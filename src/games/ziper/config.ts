@@ -5,6 +5,18 @@ export function randomCode(len = 6): string {
   return [...bytes].map((b) => CODE_CHARS[b % CODE_CHARS.length]).join("");
 }
 
+export function supabaseAnonKey(): string {
+  return (
+    import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
+    import.meta.env.VITE_SUPABASE_ANON_KEY ||
+    ""
+  );
+}
+
+export function supabaseUrl(): string {
+  return import.meta.env.VITE_SUPABASE_URL ?? "";
+}
+
 export function hasSupabaseConfig(): boolean {
-  return Boolean(import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY);
+  return Boolean(supabaseUrl() && supabaseAnonKey());
 }

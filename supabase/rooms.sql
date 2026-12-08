@@ -8,4 +8,8 @@ create table if not exists rooms (
 alter table rooms enable row level security;
 
 drop policy if exists "anon all rooms" on rooms;
-create policy "anon all rooms" on rooms for all using (true) with check (true);
+create policy "anon all rooms" on rooms for all to anon, authenticated using (true) with check (true);
+
+-- RLS is not enough: PostgREST needs table grants for anon/authenticated.
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on table public.rooms to anon, authenticated;

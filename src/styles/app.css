@@ -24,11 +24,23 @@
   padding: var(--WG__space-4);
   min-width: 0;
 }
-.ziper__progress-btn {
+.ziper__found-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--WG__space-3);
+  margin-bottom: var(--WG__space-3);
+}
+.ziper__found-count {
   border: 0;
-  font: inherit;
+  background: none;
+  padding: 0;
   cursor: pointer;
   appearance: none;
+  font: var(--WG__font-weight-bold) var(--WG__font-size-sm) / 1 var(--WG__font-display);
+  font-variant-numeric: tabular-nums;
+  color: var(--WG__color-muted);
+  letter-spacing: 0.02em;
 }
 .home__game .WG__card__title {
   font-size: var(--WG__font-size-h6);
@@ -81,13 +93,57 @@
   padding: var(--WG__space-4) var(--WG__space-3) var(--WG__space-7);
 }
 .ziper__bar {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  justify-content: space-between;
   gap: var(--WG__space-3);
   max-width: 42rem;
   margin: 0 auto var(--WG__space-5);
+}
+.ziper__bar > :first-child {
+  justify-self: start;
+}
+.ziper__bar > h1 {
+  margin: 0;
+  justify-self: center;
+  text-align: center;
+}
+.ziper__bar > :last-child {
+  justify-self: end;
+}
+.ziper__bar-end {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--WG__space-2);
+}
+.ziper__coop-modal {
+  max-width: 22rem;
+  width: 100%;
+}
+.ziper__modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--WG__space-2);
+  padding-bottom: var(--WG__space-2);
+}
+.ziper__modal-head .WG__h4 {
+  margin: 0;
+}
+.ziper__invite-tabs {
+  display: flex;
+  width: 100%;
+  margin-top: var(--WG__space-4);
+}
+.ziper__invite-tabs .WG__tabs__item {
+  flex: 1;
+  text-align: center;
+}
+.ziper__invite-pane {
+  height: 12.5rem;
+  margin-top: var(--WG__space-3);
+  overflow: auto;
 }
 .ziper__board {
   max-width: 42rem;
@@ -123,13 +179,46 @@
   justify-content: center;
   align-items: center;
   gap: var(--WG__tile-gap);
-  margin: var(--WG__space-4) 0;
+  margin: var(--WG__space-4) 0 var(--WG__space-2);
 }
 .ziper__draft .WG__tile {
   appearance: none;
 }
 .ziper__draft .WG__tile--empty {
   pointer-events: none;
+}
+.ziper__partner-draft {
+  margin: 0 0 var(--WG__space-3);
+  --_ghost: calc(var(--WG__tile-size-md) - 5px);
+  min-height: calc(var(--_ghost) + 1.5rem);
+}
+.ziper__partner-draft__label {
+  margin: 0 0 var(--WG__space-2);
+  text-align: center;
+  font-size: var(--WG__font-size-xs);
+  font-weight: var(--WG__font-weight-semibold);
+  color: var(--WG__color-muted);
+}
+.ziper__partner-draft__label.is-idle {
+  opacity: 0.4;
+}
+.ziper__partner-draft__row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: var(--WG__tile-gap);
+  min-height: var(--_ghost);
+  pointer-events: none;
+}
+.ziper__partner-draft .WG__tile,
+.ziper__ghost-tile {
+  --_s: var(--_ghost);
+}
+.ziper__ghost-tile {
+  opacity: 0.42;
+  filter: saturate(0.7);
+  box-shadow: none;
 }
 .ziper__tutorial .ziper__tut-head {
   display: flex;
@@ -200,9 +289,8 @@
   background: var(--WG__color-surface-2);
 }
 .ziper__found-title {
-  margin: 0 0 var(--WG__space-3);
+  margin: 0;
   font: var(--WG__font-weight-bold) var(--WG__font-size-sm) var(--WG__font-display);
-  text-align: center;
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--WG__color-muted);
@@ -226,12 +314,6 @@
 }
 .ziper__found-empty {
   margin: 0;
-  text-align: center;
-  font-size: var(--WG__font-size-sm);
-  color: var(--WG__color-muted);
-}
-.ziper__partner {
-  margin: var(--WG__space-3) 0 0;
   text-align: center;
   font-size: var(--WG__font-size-sm);
   color: var(--WG__color-muted);

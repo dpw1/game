@@ -21,13 +21,15 @@ OUT_DIR = ROOT / "public" / "data" / "pt-BR"
 MIN_LEN = 3
 MAX_LEN = 10
 
-# Lower ICF = more common. Everyday vocabulary only (must have an ICF score).
+# Lower ICF = more common (`de` ≈ 3.02). Everyday vocabulary only (must have an ICF score).
+# Tune this one knob: smaller → simpler words. Length bands are offsets from ICF_MAX.
+ICF_MAX = 14.0
 ICF_MAX_BY_LEN: list[tuple[int, int, float]] = [
-    (3, 4, 16.0),
-    (5, 6, 15.0),
-    (7, 8, 14.0),
-    (9, 9, 13.0),
-    (10, 10, 12.0),
+    (3, 4, ICF_MAX),
+    (5, 6, ICF_MAX - 1.0),
+    (7, 8, ICF_MAX - 2.0),
+    (9, 9, ICF_MAX - 2.5),
+    (10, 10, ICF_MAX - 3.0),
 ]
 
 
@@ -108,6 +110,7 @@ def main() -> int:
 
     print(
         {
+            "ICF_MAX": ICF_MAX,
             "words": len(words),
             "secrets": len(secrets),
             "lama": "lama" in words_set,

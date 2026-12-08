@@ -23,7 +23,14 @@ Human-facing quick start: [README.md](README.md).
 | Path | Role |
 |------|------|
 | [index.html](index.html) + [src/home/main.ts](src/home/main.ts) | Homepage; game grid (2 columns on mobile). `#toast-root` on both home and Zíper. |
-| [jogos/ziper/index.html](jogos/ziper/index.html) + [src/games/ziper/main.ts](src/games/ziper/main.ts) | Zíper lobby, play, modals, calendar, partial DOM updates for motion. |
+| [jogos/ziper/index.html](jogos/ziper/index.html) + [src/games/ziper/main.ts](src/games/ziper/main.ts) | Zíper lobby, play, modals, calendar, hash routing boot, partial DOM updates for motion. |
+| [src/games/ziper/route.ts](src/games/ziper/route.ts) | Parse/write play deep-links in `location.hash` (daily date, arcade, menu). |
+| [src/games/ziper/config.ts](src/games/ziper/config.ts) | `VITE_SUPABASE_*` helpers, `randomCode()` for room codes. |
+| [src/games/ziper/supabase.ts](src/games/ziper/supabase.ts) | Supabase `rooms` CRUD + Realtime channel (presence, draft broadcast, `found_words` sync). |
+| [src/games/ziper/adapter.ts](src/games/ziper/adapter.ts) | `SyncAdapter` interface; `localAdapter()` no-op when solo. |
+| [src/games/ziper/tutorial.ts](src/games/ziper/tutorial.ts) | Interactive **Como jogar** carousel (fixed CASA demo). |
+| [src/home/ziper-preview.ts](src/home/ziper-preview.ts) | Homepage card mini-board autoplay loop. |
+| [supabase/rooms.sql](supabase/rooms.sql) | `rooms` table, RLS policy, **GRANT**s for `anon` / `authenticated` (required for create/join). |
 | [src/games/ziper/engine.ts](src/games/ziper/engine.ts) | Pure logic: fold, pools, `prepareDictionary` / bitmask scan, `createPuzzle`, `tryZip`, `buildWordStats`. |
 | [src/games/ziper/puzzle.worker.ts](src/games/ziper/puzzle.worker.ts) + [puzzle-client.ts](src/games/ziper/puzzle-client.ts) | Worker builds puzzles off main thread; in-memory cache by `seed`; fallback to `createPuzzle` on main thread. |
 | [src/games/ziper/history.ts](src/games/ziper/history.ts) | Daily progress in `localStorage` (`ziper-history-v1`): score, stars, found words. |
@@ -31,7 +38,7 @@ Human-facing quick start: [README.md](README.md).
 | [src/ui/motion.ts](src/ui/motion.ts) | `replayClass`, `shuffleFrom` (Motion springs), `snapshotTiles`. |
 | [src/ui/kit-demo.ts](src/ui/kit-demo.ts) | Interactive demos on [ui-kit.html](ui-kit.html). |
 | [ui-kit.css](ui-kit.css) + [ui-kit.html](ui-kit.html) | **Design + motion** reference (tokens, WG components, `motion-*`, toast keyframes). |
-| [public/data/pt-BR/words.json](public/data/pt-BR/words.json) | Shipped dictionary (~101k words). **Do not load `samples/pt-br-master` in the browser.** |
+| [public/data/pt-BR/words.json](public/data/pt-BR/words.json) | Shipped dictionary (~14.5k words after ICF filter). **Do not load `samples/pt-br-master` in the browser.** |
 | [public/data/pt-BR/secrets.json](public/data/pt-BR/secrets.json) | ~20k ten-letter secrets for daily/arcade board pick. |
 | [samples/design-guide.html](samples/design-guide.html) | Historical WG sample; prefer **ui-kit** for new work. |
 | [samples/detect-words.html](samples/detect-words.html) | Reference for stats list UX (N/M zipped, per-length remaining). |
@@ -161,8 +168,12 @@ Today also gets `lobby__day--today` (outline). Legend strings: `calOpen`, `calSt
 **Play screen:**
 
 - Score, animated goal bar, stars.
+- **Menu** (voltar ao lobby) clears the room adapter and resets the URL hash to lobby (no `#`).
+- **Convidar amorzinho** (`data-act="invite"`) — co-op modal only from play (not lobby). Default nickname **`alô`** (`let nick = "alô"` in main); label **Seu nome**.
 - Badge **`{z}/{total} palavras zipadas`** → opens stats (`data-act="stats"`).
-- **Lista de palavras** header button — same modal.
+- **Zipadas** — list of found words under the action row ([`foundStripHtml`](src/games/ziper/main.ts)); updates on each successful Zip.
+- **Draft row** — dotted empty slots match pool tile size (`ziper__board` / `--WG__tile-size-md`). Click the **last** placed letter to undo (`draft-undo`). **Limpar** and **Zip** disabled when draft is empty. Pool tiles do not use `WG__tile--selected` (selection is draft-only).
+- **Embaralhar** reorders racks without re-running first-paint `motion-stagger` on pools.
 - Keyboard: Esc clear, Backspace, Space shuffle, Enter zip.
 
 **Stats modal:**
@@ -172,15 +183,92 @@ Today also gets `lobby__day--today` (outline). Legend strings: `calOpen`, `calSt
 
 **Persistence:** `saveProgress` when `playDate` is set (daily). Arcade does not write history.
 
-**Co-op:** Play screen **Convidar amorzinho** opens create/join modal ([supabase.ts](src/games/ziper/supabase.ts)). Badge `{z}/{total} palavras zipadas` opens the word list. Found words also list under Zip.
+---
+
+## Routing and deep links (refresh-safe)
+
+Without a URL, play state lived only in memory (`screen = "menu"` on every load), so **F5 on the board returned to the lobby**.
+
+**Implementation:** [route.ts](src/games/ziper/route.ts) + `boot()` in [main.ts](src/games/ziper/main.ts):
+
+- Starting daily or arcade calls `writeRoute()` (usually `history.pushState`).
+- **`hashchange`** re-applies route (browser back/forward between lobby and play).
+- First load from a shared link uses `replaceState` once (`routeBoot`) so history is not polluted.
+
+**Why hash, not `ziper/08-12-2025` in the path?** GitHub Pages has no SPA rewrite for arbitrary paths under `jogos/ziper/` — a path segment 404s on refresh. Hash routes work with `base: "./"` and static hosting. (Optional future: root `404.html` redirect trick for pretty paths.)
+
+| Screen | URL (after `jogos/ziper/index.html`) |
+|--------|--------------------------------------|
+| Lobby | no hash (or `#/menu`) |
+| Jogo do dia | `#/DD-MM-YYYY` e.g. `#/08-12-2025` (written in pt-BR order) |
+| Um jogador (arcade) | `#/arcade` (alias `#/livre`) |
+
+**Also accepted when parsing:** `#/YYYY-MM-DD`, `#/DD/MM/YYYY`.
+
+Invalid or **future** daily dates (São Paulo “today”) show toast `futureDay` and return to lobby.
 
 ---
 
-## Co-op (future / partial)
+## Co-op (Supabase)
 
-- Env: `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` (`.env`, gitignored `.env.temp`).
-- Daily/arcade solo paths do not call Supabase.
-- RLS in `rooms.sql` is permissive — tighten before production multiplayer.
+Solo **Jogo do dia** and **Um jogador** do not call Supabase unless the user opens **Convidar amorzinho** and creates/joins a room.
+
+### Environment
+
+Local: copy [`.env.example`](.env.example) → `.env` (gitignored). Required vars:
+
+| Variable | Notes |
+|----------|--------|
+| `VITE_SUPABASE_URL` | Project URL from Supabase dashboard. |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | Preferred name in CI/README. |
+| `VITE_SUPABASE_ANON_KEY` | Alias accepted in [config.ts](src/games/ziper/config.ts). |
+
+Typo trap: names must be `VITE_…` (not e.g. `VITA_…`). Wrong or missing vars → toast `missingConfig`; generic failure → `roomError`.
+
+**GitHub Pages:** [.github/workflows/pages.yml](.github/workflows/pages.yml) injects `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` at build time — set both as **repository secrets** or co-op bundles ship without config.
+
+### Database setup (mandatory for “Criar sala”)
+
+1. Supabase → **SQL Editor** → run entire [supabase/rooms.sql](supabase/rooms.sql).
+
+Table `rooms`: `code` (PK), `puzzle_date`, `found_words` (text array), `updated_at`.
+
+2. **RLS** policy `"anon all rooms"` allows all operations for `anon` and `authenticated` (demo-friendly; tighten before any production launch).
+
+3. **GRANTs** on `public.rooms` for `anon` and `authenticated` — **required**. RLS alone is not enough; without GRANTs, PostgREST returns **42501 permission denied** even when the table exists.
+
+```sql
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on table public.rooms to anon, authenticated;
+```
+
+4. **Realtime:** enable replication on `public.rooms` (Dashboard **Database → Publications** / Realtime, or):
+
+```sql
+alter publication supabase_realtime add table rooms;
+```
+
+Needed for live `found_words` updates, presence, and draft broadcast. Subscribe failure (`CHANNEL_ERROR` / `TIMED_OUT`) surfaces as generic `roomError`.
+
+### Runtime behavior
+
+- **Create room:** `randomCode()` (6 chars), insert row with `puzzle_date` = current `playDate` or São Paulo today; arcade uses today’s date for the row.
+- **Join:** load `found_words` into local `found` set; same Realtime channel `room:${code}`.
+- **Player id:** `sessionStorage` key `ziper-id` (presence key).
+- **Sync:** `notifyFound` merges into DB; `postgres_changes` on UPDATE refreshes partner; `notifyDraft` throttled broadcast (~120 ms) shows partner’s draft under the board.
+- **Leave room / Menu:** `adapter.disconnect()`; room code cleared.
+
+### User-visible errors ([main.ts](src/games/ziper/main.ts) `coopError`)
+
+| Error key | Cause | pt-BR toast |
+|-----------|--------|-------------|
+| `missingConfig` | No URL/key in env | `missingConfig` |
+| `roomTableMissing` | `PGRST205` / table missing | Run `rooms.sql` |
+| `roomPermissionDenied` | `42501` / permission denied | Run GRANT section of `rooms.sql` |
+| `roomNotFound` | Join with bad code | `roomNotFound` |
+| `roomError` | Realtime, network, other | Generic create/join failure |
+
+DEV: Supabase errors also `console.warn("[ziper co-op]", code, msg)` in [supabase.ts](src/games/ziper/supabase.ts).
 
 ---
 
@@ -199,20 +287,24 @@ npm run preview-daily      # CLI daily puzzle preview
 
 1. Dictionary build finishes in seconds; `lama: True`.
 2. Open `/jogos/ziper/` — today prefetches; **Jogar** shows loading then board; tiles are **unaccented**.
-3. Zip `mae`/`casa` when legal → canonical spelling in stats; toast success.
-4. Badge + **Lista de palavras** open stats; **Mostrar palavras** reveals remaining (debug).
-5. **Embaralhar** — tiles move/wiggle; pick letter — pop + tap animation.
-6. **Jogos anteriores** — blue/yellow/green/gray days; past unplayed days open.
-7. Same daily board for same São Paulo date.
-8. `/ui-kit.html` — demo toast / shuffle match product motion.
+3. **Deep link / refresh:** start a daily game → URL shows `#/DD-MM-YYYY` → hard refresh stays on the board; **Menu** clears hash; browser **Back** returns to lobby.
+4. Arcade → `#/arcade`; refresh stays in arcade mode.
+5. Zip `mae`/`casa` when legal → canonical spelling in stats; toast success.
+6. Badge + stats modal; **Mostrar palavras** reveals remaining (debug); **Zipadas** list under actions.
+7. **Embaralhar** — tiles move/wiggle; pick letter — pop + tap; undo last draft by tapping last draft tile.
+8. **Jogos anteriores** — blue/yellow/green/gray days; past unplayed days open.
+9. Same daily board for same São Paulo date.
+10. `/ui-kit.html` — demo toast / shuffle match product motion.
+11. **Co-op** (two browsers, `.env` + `rooms.sql` + Realtime): **Convidar amorzinho** → **Criar sala** shows code; partner **Entrar**; found words sync; optional draft line for partner.
 
 ---
 
 ## Deployment (GitHub Pages)
 
-- [.github/workflows/pages.yml](.github/workflows/pages.yml) on `main`/`master`.
-- Supabase secrets optional for future co-op bundles.
-- `base: "./"` — relative asset paths.
+- Live site pattern: `https://<user>.github.io/<repo>/` (e.g. `dpw1.github.io/game/`).
+- [.github/workflows/pages.yml](.github/workflows/pages.yml) on `main`/`master`: `npm ci` → `npm run build` → deploy `dist/`.
+- Repository secrets: `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` (co-op in production builds).
+- `base: "./"` — relative asset paths; game entry `jogos/ziper/index.html`.
 
 ---
 
@@ -237,14 +329,18 @@ npm run preview-daily      # CLI daily puzzle preview
 6. **Avoid** full `innerHTML` re-render on every tile click if you want motion — patch draft/pools (see `clickTile`, `doShuffle`).
 7. **Do not** use kit-wide `* { animation: none !important }` for reduced motion — breaks all game feel.
 8. **Commit** regenerated `public/data/pt-BR/*` when dictionary build changes.
-9. **Do not edit** `.cursor/plans/` unless the user asks.
+9. **Supabase co-op:** after creating `rooms`, you still need **GRANT**s for `anon` — otherwise “Criar sala” fails with permission denied, not a missing-table message.
+10. **Do not** commit `.env` (secrets); use `.env.example` + GitHub Actions secrets for Pages.
+11. **Refresh on play** requires hash routing (or another static-hosting strategy) — in-memory `screen` alone always resets to lobby.
+12. **Do not edit** `.cursor/plans/` unless the user asks.
 
 ---
 
 ## Extension ideas (not implemented)
 
 - `sessionStorage` / IndexedDB cache for `words.json` after first fetch.
-- Co-op lobby UI + presence.
+- Stricter Supabase RLS (per-room secrets, rate limits) instead of open `anon` policy.
+- Pretty path URLs on Pages via `404.html` SPA fallback (`/jogos/ziper/08-12-2025` without hash).
 - Hints (`t.hintSoon`).
 - More games on homepage placeholder card.
 
@@ -264,6 +360,8 @@ flowchart TB
   end
   subgraph runtime [Browser]
     main["ziper/main.ts"]
+    route["route.ts"]
+    supa["supabase.ts"]
     eng["engine.ts"]
     worker["puzzle.worker.ts"]
     client["puzzle-client.ts"]
@@ -273,6 +371,8 @@ flowchart TB
     client --> eng
     words --> worker
     secrets --> worker
+    main --> route
+    main --> supa
     main --> eng
     uikit --> main
   end
@@ -293,6 +393,8 @@ flowchart TB
 | Motion / toast | [ui-kit.css](ui-kit.css), [motion.ts](src/ui/motion.ts), [toast.ts](src/ui/toast.ts), [confetti.ts](src/ui/confetti.ts), [main.ts](src/games/ziper/main.ts) DOM patch paths |
 | Layout racks / pools | [app.css](src/styles/app.css) `.ziper__pools`, `.WG__rack--trio` in ui-kit |
 | New game | `jogos/<name>/`, Vite input, [home/main.ts](src/home/main.ts) |
-| Enable co-op | [main.ts](src/games/ziper/main.ts) + [supabase.ts](src/games/ziper/supabase.ts) |
+| Play URL / refresh | [route.ts](src/games/ziper/route.ts), `boot()` / `applyRoute` in [main.ts](src/games/ziper/main.ts) |
+| Co-op / Supabase | [supabase/rooms.sql](supabase/rooms.sql), [supabase.ts](src/games/ziper/supabase.ts), [config.ts](src/games/ziper/config.ts), env + Pages secrets |
+| Co-op copy / toasts | [pt-BR.ts](src/i18n/pt-BR.ts) `roomTableMissing`, `roomPermissionMissing`, `missingConfig`, … |
 
 When in doubt: minimal diffs, WG / ui-kit class names, `pt-BR` copy, `npx tsc --noEmit` after TS edits.

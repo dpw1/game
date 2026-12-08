@@ -1,5 +1,20 @@
 import type { PresencePlayer, RemoteHandlers, SyncAdapter } from "./adapter";
-import { hasSupabaseConfig } from "./config";
+import { hasSupabaseConfig, supabaseAnonKey, supabaseUrl } from "./config";
+
+function roomFailure(error: { code?: string; message?: string } | null): Error {
+  const code = error?.code ?? "";
+  const msg = error?.message ?? "";
+  if (code === "PGRST205" || msg.includes("Could not find the table")) {
+    return new Error("roomTableMissing");
+  }
+  if (code === "42501" || msg.includes("permission denied")) {
+    return new Error("roomPermissionDenied");
+  }
+  if (import.meta.env.DEV && msg) {
+    console.warn("[ziper co-op]", code, msg);
+  }
+  return new Error("roomError");
+}
 
 export async function connectRoom(
   opts: {
@@ -7,34 +22,35 @@ export async function connectRoom(
     create: boolean;
     puzzleDate: string;
     name: string;
+    foundWords?: string[];
   },
   handlers: RemoteHandlers,
-): Promise<{ adapter: SyncAdapter; code: string }> {
+): Promise<{ adapter: SyncAdapter; code: string; puzzleDate: string; foundWords: string[] }> {
   if (!hasSupabaseConfig()) {
     throw new Error("missingConfig");
   }
   const { createClient } = await import("@supabase/supabase-js");
-  const client = createClient(
-    import.meta.env.VITE_SUPABASE_URL,
-    import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
-    { auth: { persistSession: false, autoRefreshToken: false } },
-  );
+  const client = createClient(supabaseUrl(), supabaseAnonKey(), {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
 
   const code = opts.code.toUpperCase();
+  let puzzleDate = opts.puzzleDate;
+  let foundWords: string[] = [];
   if (opts.create) {
     const { error } = await client.from("rooms").insert({
       code,
       puzzle_date: opts.puzzleDate,
-      found_words: [],
+      found_words: opts.foundWords ?? [],
     });
-    if (error) throw new Error("roomError");
+    if (error) throw roomFailure(error);
+    foundWords = opts.foundWords ?? [];
   } else {
     const { data, error } = await client.from("rooms").select("*").eq("code", code).maybeSingle();
-    if (error) throw new Error("roomError");
+    if (error) throw roomFailure(error);
     if (!data) throw new Error("roomNotFound");
-    if (Array.isArray(data.found_words)) {
-      handlers.onFound(data.found_words as string[]);
-    }
+    puzzleDate = (data.puzzle_date as string) || opts.puzzleDate;
+    foundWords = Array.isArray(data.found_words) ? (data.found_words as string[]) : [];
   }
 
   const playerId = sessionStorage.getItem("ziper-id") ?? crypto.randomUUID();
@@ -111,5 +127,5 @@ export async function connectRoom(
     },
   };
 
-  return { adapter, code };
+  return { adapter, code, puzzleDate, foundWords };
 }

@@ -20,7 +20,11 @@ Arcade e Puzzle do dia **não** falam com o Supabase.
 
 ## Co-op
 
-No SQL Editor do Supabase, rode `supabase/rooms.sql`. Em Database → Replication, ative Realtime na tabela `rooms`.
+**Obrigatório antes de “Criar sala”:** no Supabase → **SQL Editor**, cole e execute todo o conteúdo de [`supabase/rooms.sql`](supabase/rooms.sql). Sem isso o insert falha (`Could not find the table 'public.rooms'`).
+
+Depois: **Database → Replication** (ou Publications) → ative **Realtime** na tabela `rooms` (para sincronizar palavras e rascunho).
+
+Chaves em **Project Settings → API**: `VITE_SUPABASE_URL` e a chave **anon / public** (JWT `eyJ…` ou publishable, conforme o painel).
 
 Criar sala / Entrar usa convidados (sem login) e o puzzle do dia (fuso de Brasília).
 
