@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>UI Kit — Joguinhos</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Figtree:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./ui-kit.css" />
+  </head>
+  <body class="WG__body WG__theme-dark">
+    <div id="toast-root" class="WG__toast-host" aria-live="polite"></div>
+    <div class="WG__doc">
+      <nav class="WG__doc__nav" aria-label="Seções">
+        <p class="WG__h5 WG__mb-4">Joguinhos UI Kit</p>
+        <a href="#intro">Intro</a>
+        <a href="#motion">Motion</a>
+        <a href="#buttons">Botões</a>
+        <a href="#tiles">Letras</a>
+        <a href="#stats">Lista de palavras</a>
+        <a href="#toast">Toasts</a>
+        <a href="#modal">Modal</a>
+      </nav>
+      <main class="WG__doc__main">
+        <section class="WG__doc__section motion-enter" id="intro">
+          <h1 class="WG__display WG__text-gradient">UI Kit</h1>
+          <p class="WG__lead WG__mt-3">
+            Fonte da verdade visual e de movimento. Classes <code class="WG__code">motion-*</code> e
+            <code class="WG__code">WG__*</code> vivem em <code class="WG__code">ui-kit.css</code>.
+          </p>
+        </section>
+
+        <section class="WG__doc__section" id="motion">
+          <h2 class="WG__h2">Motion</h2>
+          <p class="WG__text-muted">Use estas classes em todo o produto. Respeitam prefers-reduced-motion.</p>
+          <div class="WG__doc__row">
+            <span class="WG__tile motion-pop">A</span>
+            <span class="WG__tile motion-tap">B</span>
+            <span class="WG__score"><span class="WG__score__value motion-bump">12</span><span class="WG__score__label">Pontos</span></span>
+            <span class="WG__badge WG__badge--primary motion-float">float</span>
+          </div>
+          <div class="WG__doc__row">
+            <button type="button" class="WG__btn WG__btn--success motion-press" id="demo-toast">Demo toast ok</button>
+            <button type="button" class="WG__btn WG__btn--danger motion-press" id="demo-toast-bad">Demo toast erro</button>
+            <button type="button" class="WG__btn motion-press" id="demo-shuffle">Demo embaralhar</button>
+          </div>
+        </section>
+
+        <section class="WG__doc__section" id="buttons">
+          <h2 class="WG__h2">Botões</h2>
+          <div class="WG__doc__row">
+            <button type="button" class="WG__btn WG__btn--primary motion-press">Primário</button>
+            <button type="button" class="WG__btn WG__btn--success motion-press">Zip</button>
+            <button type="button" class="WG__btn motion-press">Limpar</button>
+            <button type="button" class="WG__btn motion-press">Embaralhar</button>
+          </div>
+        </section>
+
+        <section class="WG__doc__section" id="tiles">
+          <h2 class="WG__h2">Fileira 3+2</h2>
+          <p class="WG__text-muted">Toque nas letras (tap). Embaralhar no bloco Motion.</p>
+          <div class="WG__doc__row">
+            <div class="WG__rack WG__rack--trio motion-stagger" id="demo-rack">
+              <button type="button" class="WG__tile WG__tile--interactive" data-id="c">c</button>
+              <button type="button" class="WG__tile WG__tile--interactive" data-id="a">a</button>
+              <button type="button" class="WG__tile WG__tile--interactive" data-id="s">s</button>
+              <button type="button" class="WG__tile WG__tile--interactive" data-id="a2">a</button>
+              <button type="button" class="WG__tile WG__tile--interactive WG__tile--selected" data-id="s2">s</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="WG__doc__section" id="stats">
+          <h2 class="WG__h2">Lista de palavras</h2>
+          <div class="WG__card stats-panel motion-enter" style="max-height: none">
+            <section class="stats-panel__section">
+              <h5>4 letras</h5>
+              <p class="stats-panel__meta">16 restantes</p>
+              <ul class="stats-panel__list">
+                <li class="is-found">casa</li>
+                <li class="is-found">asa</li>
+              </ul>
+            </section>
+          </div>
+        </section>
+
+        <section class="WG__doc__section" id="toast">
+          <h2 class="WG__h2">Toasts</h2>
+          <p class="WG__text-muted">Host <code class="WG__code">#toast-root</code>. Classes: <code class="WG__code">WG__toast</code>, <code class="WG__code">--success</code>, <code class="WG__code">--danger</code>, <code class="WG__code">is-out</code>.</p>
+          <div class="WG__doc__row">
+            <span class="WG__toast">Padrão</span>
+            <span class="WG__toast WG__toast--success">Zip! +2 pontos</span>
+            <span class="WG__toast WG__toast--danger">Isso não vale.</span>
+          </div>
+        </section>
+
+        <section class="WG__doc__section" id="modal">
+          <h2 class="WG__h2">Modal</h2>
+          <div class="WG__modal motion-modal-in" style="position: relative">
+            <div class="WG__modal__header"><h4 class="WG__h4">Como jogar</h4></div>
+            <div class="WG__modal__body WG__text-muted">Alterne as fileiras. Toque em Zip para pontuar.</div>
+            <div class="WG__modal__footer">
+              <button type="button" class="WG__btn WG__btn--primary motion-press">Ok</button>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+    <script type="module" src="/src/ui/kit-demo.ts"></script>
+  </body>
+</html>

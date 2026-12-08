@@ -1,0 +1,944 @@
+import "../../styles/app.css";
+import { t } from "../../i18n/pt-BR";
+import { localAdapter, type PresencePlayer, type SyncAdapter } from "./adapter";
+import { hasSupabaseConfig, randomCode } from "./config";
+import { connectRoom } from "./supabase";
+import {
+  GOAL,
+  MAX_LEN,
+  MIN_LEN,
+  buildWordStats,
+  createPuzzle,
+  dailySeed,
+  fold,
+  lettersOf,
+  nfc,
+  saoPauloDate,
+  shuffle,
+  stars,
+  tryZip,
+  type Puzzle,
+} from "./engine";
+import { getEntry, getHistory, saveProgress } from "./history";
+import { buildPuzzle } from "./puzzle-client";
+import { prefersReducedMotion, replayClass, snapshotTiles, shuffleFrom } from "../../ui/motion";
+import { burstConfetti } from "../../ui/confetti";
+import { showToast } from "../../ui/toast";
+import { mountTutorial, resetTutorial, tutorialShellHtml } from "./tutorial";
+
+type Screen = "menu" | "play";
+
+const app = document.querySelector("#app")!;
+document.body.classList.add("WG__theme-dark");
+
+let screen: Screen = "menu";
+let puzzle: Puzzle | null = null;
+let found = new Set<string>();
+let draft: { letter: string; pool: 0 | 1; index: number }[] = [];
+let adapter: SyncAdapter = localAdapter();
+let overlay: "rules" | "win" | "history" | "stats" | "loading" | "coop" | null = null;
+let roomCode: string | null = null;
+let nick = "";
+let presence: PresencePlayer[] = [];
+let partnerDraft: string[] = [];
+let partnerName = "";
+let revealWords = false;
+let won = false;
+let continued = false;
+let dict: { words: string[]; secrets: string[] } | null = null;
+let playDate: string | null = null;
+let calCursor = monthFrom(saoPauloDate());
+let staggerRacks = true;
+
+function monthFrom(iso: string) {
+  const [y, m] = iso.split("-").map(Number);
+  return { y, m };
+}
+
+function addDays(iso: string, n: number): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + n));
+  return dt.toISOString().slice(0, 10);
+}
+
+function weekdaySun0(iso: string): number {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+}
+
+function formatPt(iso: string): string {
+  const [y, m, d] = iso.split("-");
+  return `${d}/${m}/${y}`;
+}
+
+function weekOf(today: string): string[] {
+  const sun = addDays(today, -weekdaySun0(today));
+  return Array.from({ length: 7 }, (_, i) => addDays(sun, i));
+}
+
+function monthLabel(y: number, m: number): string {
+  return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString("pt-BR", {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+function dictUrls() {
+  const dataBase = new URL("../../data/pt-BR/", window.location.href);
+  return {
+    wordsUrl: new URL("words.json", dataBase).href,
+    secretsUrl: new URL("secrets.json", dataBase).href,
+  };
+}
+
+async function loadDict() {
+  if (dict) return dict;
+  const { wordsUrl, secretsUrl } = dictUrls();
+  const [words, secrets] = await Promise.all([
+    fetch(wordsUrl).then((r) => r.json()) as Promise<string[]>,
+    fetch(secretsUrl).then((r) => r.json()) as Promise<string[]>,
+  ]);
+  dict = { words: words.map(nfc), secrets: secrets.map(nfc) };
+  return dict;
+}
+
+function scoreTotal(): number {
+  if (!puzzle) return 0;
+  let s = 0;
+  for (const w of found) {
+    const n = lettersOf(w).length;
+    s += Math.max(1, n - 2);
+    if (nfc(w) === nfc(puzzle.secret) || fold(w) === fold(puzzle.secret)) s += 10;
+  }
+  return s;
+}
+
+function persist() {
+  if (!playDate || !puzzle) return;
+  saveProgress(playDate, [...found], scoreTotal(), puzzle.secret);
+}
+
+function paint(): Promise<void> {
+  return new Promise((resolve) => {
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+  });
+}
+
+async function beginPuzzle(seed: number, date: string | null) {
+  overlay = "loading";
+  render();
+  await paint();
+  try {
+    const { wordsUrl, secretsUrl } = dictUrls();
+    try {
+      puzzle = await buildPuzzle(seed, wordsUrl, secretsUrl);
+    } catch {
+      const data = await loadDict();
+      puzzle = createPuzzle(seed, data.secrets, data.words);
+    }
+  } catch {
+    overlay = null;
+    render();
+    showToast(t.roomError, "danger");
+    return;
+  }
+  playDate = date;
+  found = new Set(date ? (getEntry(date)?.found.map(nfc) ?? []) : []);
+  draft = [];
+  won = scoreTotal() >= GOAL;
+  continued = won;
+  overlay = null;
+  screen = "play";
+  staggerRacks = true;
+  render();
+}
+
+async function startDaily(date: string) {
+  const today = saoPauloDate();
+  if (date > today) return;
+  await beginPuzzle(dailySeed(date), date);
+}
+
+async function startArcade() {
+  await beginPuzzle(crypto.getRandomValues(new Uint32Array(1))[0]!, null);
+}
+
+function remoteHandlers() {
+  return {
+    onFound(words: string[]) {
+      const next = new Set(words.map(nfc));
+      if (next.size === found.size && [...next].every((w) => found.has(w))) return;
+      found = next;
+      persist();
+      if (screen === "play") render();
+    },
+    onDraft(letters: string[], from: string) {
+      partnerDraft = letters;
+      partnerName = from;
+      paintPartnerDraft();
+    },
+    onPresence(players: PresencePlayer[]) {
+      presence = players;
+      paintPresence();
+    },
+    onError(message: string) {
+      showToast(coopError(message), "danger");
+    },
+  };
+}
+
+function coopError(key: string) {
+  if (key === "missingConfig") return t.missingConfig;
+  if (key === "roomNotFound") return t.roomNotFound;
+  return t.roomError;
+}
+
+function dropRoom() {
+  adapter.disconnect();
+  adapter = localAdapter();
+  roomCode = null;
+  presence = [];
+  partnerDraft = [];
+  partnerName = "";
+}
+
+function paintPartnerDraft() {
+  const el = app.querySelector("[data-partner-draft]");
+  if (!el) return;
+  if (!partnerDraft.length) {
+    el.innerHTML = "";
+    return;
+  }
+  el.innerHTML = `<p class="ziper__partner">${escapeHtml(partnerName || t.partner)} ${t.partnerDraft}: <strong>${partnerDraft.map((ch) => escapeHtml(ch)).join("").toUpperCase()}</strong></p>`;
+}
+
+function paintPresence() {
+  const el = app.querySelector("[data-presence]");
+  if (!el) return;
+  el.textContent = presence.map((p) => p.name).join(" · ");
+}
+
+function foundStripHtml() {
+  const words = [...found].reverse();
+  const chips = words.length
+    ? `<ul class="ziper__found-list">${words.map((w) => `<li>${escapeHtml(w)}</li>`).join("")}</ul>`
+    : `<p class="ziper__found-empty">${t.foundEmpty}</p>`;
+  return `<section class="ziper__found" aria-label="${t.foundTitle}">
+    <h3 class="ziper__found-title">${t.foundTitle}</h3>
+    ${chips}
+  </section>`;
+}
+
+async function createCoop() {
+  const name = nick.trim() || t.you;
+  if (!hasSupabaseConfig()) {
+    showToast(t.missingConfig, "danger");
+    return;
+  }
+  const date = playDate ?? saoPauloDate();
+  overlay = "loading";
+  render();
+  try {
+    adapter.disconnect();
+    const joined = await connectRoom(
+      { code: randomCode(), create: true, puzzleDate: date, name },
+      remoteHandlers(),
+    );
+    adapter = joined.adapter;
+    roomCode = joined.code;
+    overlay = "coop";
+    render();
+  } catch (err) {
+    overlay = "coop";
+    render();
+    showToast(coopError((err as Error).message), "danger");
+  }
+}
+
+async function joinCoop(codeRaw: string) {
+  const name = nick.trim() || t.you;
+  const code = codeRaw.trim().toUpperCase();
+  if (!code) return;
+  if (!hasSupabaseConfig()) {
+    showToast(t.missingConfig, "danger");
+    return;
+  }
+  overlay = "loading";
+  render();
+  try {
+    adapter.disconnect();
+    const date = playDate ?? saoPauloDate();
+    const joined = await connectRoom({ code, create: false, puzzleDate: date, name }, remoteHandlers());
+    adapter = joined.adapter;
+    roomCode = joined.code;
+    overlay = "coop";
+    render();
+  } catch (err) {
+    overlay = "coop";
+    render();
+    showToast(coopError((err as Error).message), "danger");
+  }
+}
+
+function coopModal() {
+  return `
+    <div class="ziper__overlay motion-overlay-in" data-act="close-overlay">
+      <div class="WG__modal motion-modal-in" data-stop style="max-width:22rem;width:100%">
+        <div class="WG__modal__header"><h4 class="WG__h4">${t.inviteLove}</h4></div>
+        <div class="WG__modal__body">
+          ${
+            roomCode
+              ? `<p class="WG__text-muted">${t.yourCode}</p>
+            <p class="ziper__room-code">${escapeHtml(roomCode)}</p>
+            <p class="WG__text-muted WG__mt-3">${t.inRoom}: <span data-presence>${presence.map((p) => escapeHtml(p.name)).join(" · ") || "—"}</span></p>
+            <div class="WG__cluster WG__mt-4" style="justify-content:center">
+              <button type="button" class="WG__btn WG__btn--primary" data-act="copy-code">${t.copyCode}</button>
+              <button type="button" class="WG__btn WG__btn--ghost" data-act="leave-room">${t.leave}</button>
+            </div>`
+              : `<p class="WG__text-muted">${t.coopHint}</p>
+            <label class="WG__text-muted" style="display:block;margin-top:1rem">${t.nickname}</label>
+            <input class="WG__input" data-nick maxlength="24" value="${escapeHtml(nick)}" autocomplete="nickname" />
+            <div class="WG__cluster WG__mt-4" style="justify-content:center">
+              <button type="button" class="WG__btn WG__btn--primary" data-act="coop-create">${t.createRoom}</button>
+            </div>
+            <label class="WG__text-muted" style="display:block;margin-top:1rem">${t.roomCode}</label>
+            <input class="WG__input" data-join-code maxlength="8" autocomplete="off" style="text-transform:uppercase" />
+            <div class="WG__cluster WG__mt-4" style="justify-content:center">
+              <button type="button" class="WG__btn" data-act="coop-join">${t.joinRoom}</button>
+            </div>`
+          }
+        </div>
+        <div class="WG__modal__footer">
+          <button type="button" class="WG__btn WG__btn--ghost" data-act="close-overlay">${t.back}</button>
+        </div>
+      </div>
+    </div>`;
+}
+
+function bindCoop() {
+  const nickEl = app.querySelector<HTMLInputElement>("[data-nick]");
+  nickEl?.addEventListener("input", () => {
+    nick = nickEl.value;
+  });
+}
+
+function checkWin() {
+  if (!won && scoreTotal() >= GOAL) {
+    won = true;
+    overlay = "win";
+    burstConfetti();
+  }
+}
+
+function disabledPool(): 0 | 1 | null {
+  if (!draft.length) return null;
+  return draft[draft.length - 1].pool;
+}
+
+function refreshPoolChrome() {
+  const locked = disabledPool();
+  app.querySelectorAll(".ziper__pool").forEach((el, i) => {
+    el.classList.toggle("ziper__pool--disabled", locked === i);
+  });
+}
+
+function emptyCount() {
+  const slots = Math.min(MAX_LEN, Math.max(MIN_LEN, draft.length + (draft.length < MAX_LEN ? 1 : 0)));
+  return Math.max(0, slots - draft.length);
+}
+
+function draftMarkup(popLast: boolean) {
+  const letters = draft
+    .map((d, i) => {
+      const last = i === draft.length - 1;
+      const pop = last && popLast ? " motion-pop" : "";
+      if (last) {
+        return `<button type="button" class="WG__tile WG__tile--selected${pop}" data-act="draft-undo">${d.letter}</button>`;
+      }
+      return `<span class="WG__tile WG__tile--selected">${d.letter}</span>`;
+    })
+    .join("");
+  const empties = Array.from({ length: emptyCount() }, () => `<span class="WG__tile WG__tile--empty">·</span>`).join("");
+  return letters + empties;
+}
+
+function paintDraft(popLast = false) {
+  const row = app.querySelector(".ziper__draft");
+  if (!row) return;
+  row.innerHTML = draftMarkup(popLast);
+  row.querySelector("[data-act=draft-undo]")?.addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    undoLastDraft();
+  });
+}
+
+function syncActions() {
+  const clearBtn = app.querySelector<HTMLButtonElement>('[data-act="clear"]');
+  const zipBtn = app.querySelector<HTMLButtonElement>('[data-act="zip"]');
+  if (clearBtn) clearBtn.disabled = draft.length === 0;
+  if (zipBtn) zipBtn.disabled = draft.length === 0;
+}
+
+function undoLastDraft() {
+  if (!draft.length) return;
+  draft.pop();
+  adapter.notifyDraft(draft.map((d) => d.letter));
+  paintDraft(false);
+  refreshPoolChrome();
+  syncActions();
+}
+
+function clickTile(pool: 0 | 1, index: number) {
+  if (!puzzle || overlay) return;
+  const locked = disabledPool();
+  if (locked === pool) return;
+  const letter = pool === 0 ? puzzle.poolA[index] : puzzle.poolB[index];
+  draft.push({ letter, pool, index });
+  adapter.notifyDraft(draft.map((d) => d.letter));
+  const origin = app.querySelector<HTMLElement>(`[data-pool="${pool}"][data-index="${index}"]`);
+  paintDraft(true);
+  if (origin) replayClass(origin, "motion-tap");
+  refreshPoolChrome();
+  syncActions();
+}
+
+function clearDraft() {
+  if (!draft.length) return;
+  draft = [];
+  adapter.notifyDraft([]);
+  paintDraft(false);
+  refreshPoolChrome();
+  syncActions();
+}
+
+function backspace() {
+  undoLastDraft();
+}
+
+function shufflePool(letters: string[], ids: string[], rng: () => number) {
+  const order = shuffle(
+    letters.map((_, i) => i),
+    rng,
+  );
+  return {
+    letters: order.map((i) => letters[i]!),
+    ids: order.map((i) => ids[i]!),
+  };
+}
+
+function applyPoolOrder(pool: 0 | 1, ids: string[]) {
+  const rack = app.querySelectorAll(".ziper__pool .WG__rack")[pool];
+  if (!rack) return false;
+  const map = new Map(
+    [...rack.querySelectorAll<HTMLElement>("[data-id]")].map((el) => [el.dataset.id ?? "", el]),
+  );
+  ids.forEach((id, i) => {
+    const el = map.get(id);
+    if (!el) return;
+    el.dataset.index = String(i);
+    rack.appendChild(el);
+  });
+  return true;
+}
+
+function doShuffle() {
+  if (!puzzle) return;
+  const previous = snapshotTiles(app);
+  const rng = () => Math.random();
+  const a = shufflePool(puzzle.poolA, puzzle.poolAIds, rng);
+  const b = shufflePool(puzzle.poolB, puzzle.poolBIds, rng);
+  puzzle = { ...puzzle, poolA: a.letters, poolAIds: a.ids, poolB: b.letters, poolBIds: b.ids };
+  draft = [];
+  adapter.notifyDraft([]);
+  paintDraft(false);
+  syncActions();
+  const ok = applyPoolOrder(0, puzzle.poolAIds) && applyPoolOrder(1, puzzle.poolBIds);
+  if (!ok) {
+    render();
+    shuffleFrom(previous, app);
+    return;
+  }
+  refreshPoolChrome();
+  shuffleFrom(previous, app);
+}
+
+function zip() {
+  if (!puzzle || !draft.length) return;
+  const result = tryZip(
+    draft.map((d) => d.letter),
+    puzzle,
+    found,
+  );
+  if (!result.ok) {
+    showToast(t[result.reason], "danger");
+    const row = app.querySelector(".ziper__draft");
+    if (row) replayClass(row, "motion-shake");
+    return;
+  }
+  found.add(result.word);
+  draft = [];
+  adapter.notifyDraft([]);
+  adapter.notifyFound(result.word, [...found]);
+  persist();
+  showToast(t.wordAdded.replace("{n}", String(result.points)), "success");
+  checkWin();
+  render();
+  app.querySelector(".WG__score__value")?.classList.add("motion-bump");
+  app.querySelector(".ziper__progress-btn")?.classList.add("motion-pop");
+}
+
+function onKey(e: KeyboardEvent) {
+  if (screen !== "play" || overlay) return;
+  if (e.key === "Escape") {
+    e.preventDefault();
+    clearDraft();
+  } else if (e.key === "Backspace") {
+    e.preventDefault();
+    backspace();
+  } else if (e.key === " ") {
+    e.preventDefault();
+    doShuffle();
+  } else if (e.key === "Enter") {
+    e.preventDefault();
+    if (draft.length) zip();
+  }
+}
+
+window.addEventListener("keydown", onKey);
+
+function tileButton(letter: string, pool: 0 | 1, index: number, id: string) {
+  return `<button type="button" class="WG__tile WG__tile--interactive motion-press" data-pool="${pool}" data-index="${index}" data-letter="${letter}" data-id="${id}">${letter}</button>`;
+}
+
+function iconClear() {
+  return `<svg class="WG__btn__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/></svg>`;
+}
+
+function iconShuffle() {
+  return `<svg class="WG__btn__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3h5v5"/><path d="M4 20 21 3"/><path d="M21 16v5h-5"/><path d="M15 15l6 6"/><path d="M4 4l5 5"/></svg>`;
+}
+
+function renderMenu() {
+  const today = saoPauloDate();
+  const week = weekOf(today);
+  const hist = getHistory();
+  app.innerHTML = `
+    <main class="ziper WG__container">
+      <div class="ziper__bar">
+        <a class="WG__btn WG__btn--ghost WG__btn--sm" href="../../index.html">${t.back}</a>
+        <h1 class="WG__h2 WG__text-gradient">${t.ziperName}</h1>
+        <button type="button" class="WG__btn WG__btn--link" data-act="rules">${t.rules}</button>
+      </div>
+      <div class="lobby">
+        <div class="WG__card">
+          <div class="lobby__daily-head">
+            <div>
+              <h2 class="WG__card__title">${t.dailyGame}</h2>
+              <p class="WG__card__meta">${formatPt(today)}</p>
+            </div>
+            <button type="button" class="WG__btn WG__btn--primary motion-press" data-act="daily">${t.play}</button>
+          </div>
+          <div class="lobby__week">
+            ${week
+              .map((iso, i) => {
+                const status = dayStatus(iso, today, hist);
+                const isToday = iso === today;
+                const dayNum = iso.slice(8);
+                const cls = `lobby__day lobby__day--${status}${isToday ? " lobby__day--today" : ""}`;
+                return `<button type="button" class="${cls}" data-act="day" data-date="${iso}" ${status === "future" ? "disabled" : ""}>
+                  <span>${t.weekdays[i]}</span><b>${Number(dayNum)}</b>
+                </button>`;
+              })
+              .join("")}
+          </div>
+          <button type="button" class="WG__btn WG__btn--primary WG__btn--block motion-press" data-act="history">${t.previousGames}</button>
+        </div>
+        <div class="WG__card">
+          <div class="lobby__daily-head">
+            <div>
+              <h2 class="WG__card__title">${t.singlePlayer}</h2>
+              <p class="WG__card__meta">${t.singlePlayerHint}</p>
+            </div>
+            <button type="button" class="WG__btn WG__btn--soft motion-press" data-act="arcade">${t.play}</button>
+          </div>
+        </div>
+      </div>
+      ${overlay === "rules" ? rulesModal() : ""}
+      ${overlay === "history" ? historyModal() : ""}
+      ${overlay === "loading" ? loadingModal() : ""}
+    </main>
+  `;
+  bindActs();
+  bindTutorial();
+}
+
+function dayStatus(iso: string, today: string, hist: ReturnType<typeof getHistory>): "future" | "open" | "started" | "done" {
+  if (iso > today) return "future";
+  const entry = hist[iso];
+  if (!entry) return "open";
+  if (entry.score >= GOAL) return "done";
+  return "started";
+}
+
+function calendarCellsHtml() {
+  const hist = getHistory();
+  const today = saoPauloDate();
+  const { y, m } = calCursor;
+  const firstDow = new Date(Date.UTC(y, m - 1, 1)).getUTCDay();
+  const daysIn = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const cells: string[] = t.weekdays.map((w) => `<span class="lobby__cal-dow">${w}</span>`);
+  for (let i = 0; i < firstDow; i++) cells.push(`<span class="lobby__cal-cell lobby__cal-cell--empty"></span>`);
+  for (let d = 1; d <= daysIn; d++) {
+    const iso = `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+    const status = dayStatus(iso, today, hist);
+    const cls = `lobby__cal-cell lobby__cal-cell--${status}`;
+    cells.push(
+      status === "future"
+        ? `<span class="${cls}">${d}</span>`
+        : `<button type="button" class="${cls}" data-act="day" data-date="${iso}">${d}</button>`,
+    );
+  }
+  return cells.join("");
+}
+
+function bindCalendarDays(root: ParentNode = app) {
+  root.querySelectorAll<HTMLElement>("[data-act=day]").forEach((el) => {
+    el.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      const date = el.dataset.date;
+      if (!date) return;
+      overlay = null;
+      void startDaily(date);
+    });
+  });
+}
+
+function refreshCalendarMonth() {
+  const label = app.querySelector(".lobby__cal-nav strong");
+  const grid = app.querySelector(".lobby__cal-grid");
+  if (!label || !grid) {
+    overlay = "history";
+    render();
+    return;
+  }
+  label.textContent = monthLabel(calCursor.y, calCursor.m);
+  grid.innerHTML = calendarCellsHtml();
+  bindCalendarDays(grid);
+}
+
+function historyModal() {
+  const { y, m } = calCursor;
+  return `
+    <div class="ziper__overlay motion-overlay-in" data-act="close-overlay">
+      <div class="WG__modal motion-modal-in" data-stop style="max-width:22rem;width:100%">
+        <div class="WG__modal__header"><h4 class="WG__h4">${t.previousGames}</h4></div>
+        <div class="WG__modal__body">
+          <div class="lobby__cal-nav">
+            <button type="button" class="WG__btn WG__btn--ghost WG__btn--sm" data-act="cal-prev">‹</button>
+            <strong>${monthLabel(y, m)}</strong>
+            <button type="button" class="WG__btn WG__btn--ghost WG__btn--sm" data-act="cal-next">›</button>
+          </div>
+          <div class="lobby__cal-grid">
+            ${calendarCellsHtml()}
+          </div>
+          <ul class="lobby__cal-legend">
+            <li><i class="lobby__cal-cell--open"></i>${t.calOpen}</li>
+            <li><i class="lobby__cal-cell--started"></i>${t.calStarted}</li>
+            <li><i class="lobby__cal-cell--done"></i>${t.calDone}</li>
+            <li><i class="lobby__cal-cell--future"></i>${t.calFuture}</li>
+          </ul>
+        </div>
+        <div class="WG__modal__footer">
+          <button type="button" class="WG__btn WG__btn--ghost" data-act="close-overlay">${t.back}</button>
+        </div>
+      </div>
+    </div>`;
+}
+
+function dismissOverlay() {
+  const wrap = app.querySelector<HTMLElement>(".ziper__overlay");
+  if (!wrap) {
+    overlay = null;
+    render();
+    return;
+  }
+  if (wrap.classList.contains("is-leaving")) return;
+  wrap.classList.add("is-leaving");
+  const onEnd = (ev: AnimationEvent) => {
+    if (ev.target !== wrap) return;
+    wrap.removeEventListener("animationend", onEnd);
+    overlay = null;
+    render();
+  };
+  wrap.addEventListener("animationend", onEnd);
+}
+
+function loadingModal() {
+  return `
+    <div class="ziper__overlay motion-overlay-in">
+      <div class="WG__modal motion-modal-in">
+        <div class="ziper__loading">
+          <div class="WG__spinner" aria-hidden="true"></div>
+          <p class="WG__text">${t.loading}</p>
+        </div>
+      </div>
+    </div>`;
+}
+
+function rulesModal() {
+  return tutorialShellHtml();
+}
+
+function bindTutorial() {
+  if (overlay !== "rules") return;
+  mountTutorial(app, dismissOverlay);
+}
+
+function renderPlay() {
+  if (!puzzle) return;
+  const board = puzzle;
+  const total = scoreTotal();
+  const pct = Math.min(100, (total / GOAL) * 100);
+  const starCount = stars(
+    total,
+    found.has(board.secret) || [...found].some((w) => fold(w) === fold(board.secret)),
+  );
+  const locked = disabledPool();
+  const wordStats = buildWordStats(board.legal, found, board.legalSet);
+  const progressLabel = t.wordsProgress
+    .replace("{z}", String(wordStats.zipped))
+    .replace("{total}", String(wordStats.total));
+  const rackMotion = staggerRacks ? " motion-stagger" : "";
+  const noDraft = draft.length === 0;
+  app.innerHTML = `
+    <main class="ziper WG__container${staggerRacks ? " motion-enter" : ""}">
+      <div class="ziper__bar">
+        <button type="button" class="WG__btn WG__btn--ghost WG__btn--sm motion-press" data-act="leave">${t.menu}</button>
+        <h1 class="WG__h3 WG__text-gradient">${t.ziperName}</h1>
+        <button type="button" class="WG__btn WG__btn--soft WG__btn--sm motion-press" data-act="invite">${t.inviteLove}</button>
+      </div>
+      <div class="ziper__board">
+        <div class="WG__cluster" style="justify-content:center">
+          <span class="WG__score"><span class="WG__score__value">${total}</span><span class="WG__score__label">${t.score}</span></span>
+          <span class="WG__score"><span class="WG__score__value">${GOAL}</span><span class="WG__score__label">${t.goal}</span></span>
+          <button type="button" class="WG__badge WG__badge--primary ziper__progress-btn motion-press" data-act="stats" aria-label="${t.wordList}">${progressLabel}</button>
+          <span class="WG__badge WG__badge--warning">${starCount} ${t.stars}</span>
+        </div>
+        <div class="WG__progress WG__mt-4" style="--WG__value:${pct}%"><div class="WG__progress__bar"></div></div>
+        <div class="ziper__draft">${draftMarkup(false)}</div>
+        <div class="ziper__pools">
+          <div class="ziper__pool${locked === 0 ? " ziper__pool--disabled" : ""}">
+            <div class="WG__rack WG__rack--trio${rackMotion}">${board.poolA.map((ch, i) => tileButton(ch, 0, i, board.poolAIds[i]!)).join("")}</div>
+          </div>
+          <div class="ziper__pool${locked === 1 ? " ziper__pool--disabled" : ""}">
+            <div class="WG__rack WG__rack--trio${rackMotion}">${board.poolB.map((ch, i) => tileButton(ch, 1, i, board.poolBIds[i]!)).join("")}</div>
+          </div>
+        </div>
+        <div class="ziper__actions">
+          <button type="button" class="WG__btn motion-press" data-act="clear"${noDraft ? " disabled" : ""}>${iconClear()}${t.clear}</button>
+          <button type="button" class="WG__btn motion-press" data-act="shuffle">${iconShuffle()}${t.shuffle}</button>
+          <button type="button" class="WG__btn WG__btn--success motion-press" data-act="zip"${noDraft ? " disabled" : ""}>${t.zip}</button>
+        </div>
+        <div data-partner-draft>${
+          partnerDraft.length
+            ? `<p class="ziper__partner">${escapeHtml(partnerName || t.partner)} ${t.partnerDraft}: <strong>${partnerDraft.map((ch) => escapeHtml(ch)).join("").toUpperCase()}</strong></p>`
+            : ""
+        }</div>
+        ${foundStripHtml()}
+      </div>
+      ${overlay === "win" && !continued ? winModal(total) : ""}
+      ${overlay === "loading" ? loadingModal() : ""}
+      ${overlay === "rules" ? rulesModal() : ""}
+      ${overlay === "stats" ? statsModal(wordStats) : ""}
+      ${overlay === "coop" ? coopModal() : ""}
+    </main>
+  `;
+  app.querySelectorAll("[data-pool]").forEach((el) => {
+    el.addEventListener("click", () => {
+      clickTile(Number((el as HTMLElement).dataset.pool) as 0 | 1, Number((el as HTMLElement).dataset.index));
+    });
+  });
+  bindActs();
+  bindTutorial();
+  bindCoop();
+  staggerRacks = false;
+}
+
+function statsModal(stats: ReturnType<typeof buildWordStats>) {
+  const head = t.wordsProgress
+    .replace("{z}", String(stats.zipped))
+    .replace("{total}", String(stats.total));
+  const sections = stats.byLength
+    .filter((row) => row.remaining > 0 || row.found > 0)
+    .map((row) => {
+      const title =
+        row.length === 10
+          ? t.secretWord
+          : t.wordsByLength.replace("{n}", String(row.length));
+      const meta = t.wordsRemaining.replace("{n}", String(row.remaining));
+      const foundList =
+        row.wordsFound.length > 0
+          ? `<ul class="stats-panel__list">${row.wordsFound.map((w) => `<li class="is-found">${escapeHtml(w)}</li>`).join("")}</ul>`
+          : "";
+      const remainingList =
+        revealWords && row.wordsRemaining.length > 0
+          ? `<ul class="stats-panel__list">${row.wordsRemaining.map((w) => `<li>${escapeHtml(w)}</li>`).join("")}</ul>`
+          : "";
+      return `<section class="stats-panel__section">
+        <h5>${escapeHtml(title)}</h5>
+        <p class="stats-panel__meta">${meta}</p>
+        ${foundList}
+        ${remainingList}
+      </section>`;
+    })
+    .join("");
+  return `
+    <div class="ziper__overlay motion-overlay-in" data-act="close-overlay">
+      <div class="WG__modal motion-modal-in" data-stop style="max-width:24rem;width:100%">
+        <div class="WG__modal__header"><h4 class="WG__h4">${escapeHtml(head)}</h4></div>
+        <div class="WG__modal__body stats-panel">${sections}</div>
+        <div class="WG__modal__footer">
+          <button type="button" class="WG__btn WG__btn--ghost" data-act="reveal-words">${revealWords ? t.hideWords : t.showWords}</button>
+          <button type="button" class="WG__btn WG__btn--primary" data-act="close-overlay">Ok</button>
+        </div>
+      </div>
+    </div>`;
+}
+
+function winModal(total: number) {
+  persist();
+  return `
+    <div class="ziper__overlay motion-overlay-in">
+      <div class="WG__modal motion-modal-in">
+        <div class="WG__modal__header"><h4 class="WG__h4">${t.winTitle}</h4></div>
+        <div class="WG__modal__body WG__text-muted">${t.winBody.replace("{n}", String(total))}</div>
+        <div class="WG__modal__footer">
+          <button type="button" class="WG__btn WG__btn--ghost" data-act="leave">${t.menu}</button>
+          <button type="button" class="WG__btn WG__btn--primary" data-act="continue">${t.continue}</button>
+        </div>
+      </div>
+    </div>`;
+}
+
+function bindActs() {
+  app.querySelectorAll("[data-stop]").forEach((el) => {
+    el.addEventListener("click", (ev) => ev.stopPropagation());
+  });
+  app.querySelectorAll("[data-act]").forEach((el) => {
+    el.addEventListener("click", (ev) => {
+      const node = el as HTMLElement;
+      const act = node.dataset.act;
+      const date = node.dataset.date;
+      if (act === "close-overlay") {
+        dismissOverlay();
+        return;
+      }
+      if (act === "rules") {
+        resetTutorial();
+        overlay = "rules";
+      }
+      if (act === "history") overlay = "history";
+      if (act === "stats") overlay = "stats";
+      if (act === "invite") overlay = "coop";
+      if (act === "coop-create") {
+        void createCoop();
+        return;
+      }
+      if (act === "coop-join") {
+        const code = app.querySelector<HTMLInputElement>("[data-join-code]")?.value ?? "";
+        void joinCoop(code);
+        return;
+      }
+      if (act === "copy-code" && roomCode) {
+        void navigator.clipboard.writeText(roomCode);
+        showToast(t.copied, "success");
+        return;
+      }
+      if (act === "leave-room") {
+        dropRoom();
+        overlay = "coop";
+        render();
+        return;
+      }
+      if (act === "reveal-words") {
+        revealWords = !revealWords;
+        overlay = "stats";
+      }
+      if (act === "cal-prev") {
+        calCursor = calCursor.m === 1 ? { y: calCursor.y - 1, m: 12 } : { y: calCursor.y, m: calCursor.m - 1 };
+        refreshCalendarMonth();
+        return;
+      }
+      if (act === "cal-next") {
+        calCursor = calCursor.m === 12 ? { y: calCursor.y + 1, m: 1 } : { y: calCursor.y, m: calCursor.m + 1 };
+        refreshCalendarMonth();
+        return;
+      }
+      if (act === "daily") {
+        void startDaily(saoPauloDate());
+        return;
+      }
+      if (act === "day" && date) {
+        overlay = null;
+        void startDaily(date);
+        return;
+      }
+      if (act === "arcade") {
+        void startArcade();
+        return;
+      }
+      if (act === "clear") {
+        clearDraft();
+        return;
+      }
+      if (act === "draft-undo") {
+        undoLastDraft();
+        return;
+      }
+      if (act === "shuffle") {
+        doShuffle();
+        return;
+      }
+      if (act === "zip") {
+        zip();
+        return;
+      }
+      if (act === "hint") showToast(t.hintSoon);
+      if (act === "continue") {
+        continued = true;
+        dismissOverlay();
+        return;
+      }
+      if (act === "leave") {
+        dropRoom();
+        screen = "menu";
+        overlay = null;
+      }
+      render();
+    });
+  });
+}
+
+function escapeHtml(s: string) {
+  return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+}
+
+function render() {
+  if (screen === "menu") renderMenu();
+  else renderPlay();
+}
+
+render();
+
+if (import.meta.env.DEV) {
+  console.info("[joguinhos ziper]", {
+    motion: prefersReducedMotion() ? "reduced (OS setting)" : "full",
+    url: location.href,
+  });
+}
+
+void (function warmDaily() {
+  const { wordsUrl, secretsUrl } = dictUrls();
+  void buildPuzzle(dailySeed(), wordsUrl, secretsUrl);
+})();

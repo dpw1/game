@@ -1,0 +1,11 @@
+node_modules
+dist
+.env
+.env.local
+.env.temp
+*.log
+.DS_Store
+scripts/fserb-lexico.txt
+scripts/fserb-icf.txt
+scripts/lexica*.json
+scripts/lexica-full.json

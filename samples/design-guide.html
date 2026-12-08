@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WG UI Kit - Word Games</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* =========================================================
+   WG UI KIT
+   Naming: BEM with a WG__ prefix.
+   block: WG__btn | element: WG__btn__icon | modifier: WG__btn--primary
+   Tokens: --WG__* custom properties. Dark mode: add .WG__theme-dark
+   ========================================================= */
+*,*::before,*::after{box-sizing:border-box}
+:root{
+/* 1. FONT FAMILIES */
+--WG__font-display:'Bricolage Grotesque',system-ui,sans-serif;
+--WG__font-body:'Figtree',system-ui,sans-serif;
+--WG__font-mono:ui-monospace,Menlo,Consolas,monospace;
+/* 2. FONT SIZES */
+--WG__font-size-display:clamp(2.75rem,6vw,4.5rem);
+--WG__font-size-h1:clamp(2.25rem,4.5vw,3.25rem);
+--WG__font-size-h2:2rem;--WG__font-size-h3:1.625rem;--WG__font-size-h4:1.375rem;
+--WG__font-size-h5:1.125rem;--WG__font-size-h6:1rem;
+--WG__font-size-lg:1.125rem;--WG__font-size-md:1rem;--WG__font-size-sm:.875rem;--WG__font-size-xs:.75rem;
+--WG__font-weight-regular:400;--WG__font-weight-medium:500;--WG__font-weight-semibold:600;--WG__font-weight-bold:700;--WG__font-weight-black:800;
+--WG__line-height-tight:1.1;--WG__line-height-snug:1.3;--WG__line-height-base:1.6;
+--WG__letter-spacing-tight:-.03em;--WG__letter-spacing-normal:0;--WG__letter-spacing-wide:.04em;
+/* 3. PALETTE */
+--WG__ink-50:#f5f4fd;--WG__ink-100:#e7e5f6;--WG__ink-300:#b7b4d8;--WG__ink-500:#6c698f;--WG__ink-700:#35335f;--WG__ink-900:#15133a;
+--WG__violet-100:#ece8ff;--WG__violet-500:#6444f7;--WG__violet-700:#4630c2;
+--WG__teal-500:#0f9fb0;--WG__pink-500:#ff5c93;--WG__amber-400:#ffbd3d;
+--WG__green-500:#17b872;--WG__red-500:#ef4268;--WG__blue-500:#3a7bf0;
+/* 4. GRADIENTS */
+--WG__gradient-aurora:linear-gradient(135deg,#5b3df5,#3a6df0 55%,#0f9fb0);
+--WG__gradient-sunrise:linear-gradient(135deg,#ff5c93,#ffbd3d);
+--WG__gradient-dusk:linear-gradient(135deg,#1d1752,#6444f7);
+--WG__gradient-meadow:linear-gradient(135deg,#3ddc97,#14a870);
+--WG__gradient-sheen:linear-gradient(180deg,rgba(255,255,255,.28),rgba(255,255,255,0));
+/* 5. SEMANTIC COLORS */
+--WG__color-bg:var(--WG__ink-50);--WG__color-surface:#fff;--WG__color-surface-2:var(--WG__ink-100);
+--WG__color-text:var(--WG__ink-900);--WG__color-muted:var(--WG__ink-500);--WG__color-border:var(--WG__ink-100);--WG__color-border-strong:var(--WG__ink-300);
+--WG__color-primary:var(--WG__violet-500);--WG__color-primary-hover:var(--WG__violet-700);--WG__color-primary-soft:var(--WG__violet-100);
+--WG__color-success:var(--WG__green-500);--WG__color-warning:var(--WG__amber-400);--WG__color-danger:var(--WG__red-500);--WG__color-info:var(--WG__blue-500);
+--WG__color-focus:rgba(100,68,247,.4);
+/* 6. SPACING (4px base) */
+--WG__space-1:.25rem;--WG__space-2:.5rem;--WG__space-3:.75rem;--WG__space-4:1rem;--WG__space-5:1.5rem;--WG__space-6:2rem;--WG__space-7:3rem;--WG__space-8:4rem;
+/* 7. RADIUS */
+--WG__radius-sm:.375rem;--WG__radius-md:.75rem;--WG__radius-lg:1.125rem;--WG__radius-xl:1.75rem;--WG__radius-pill:999px;
+/* 8. BORDER + SHADOW */
+--WG__border-width:1.5px;--WG__border-width-thick:2px;
+--WG__shadow-sm:0 1px 2px rgba(21,19,58,.08);
+--WG__shadow-md:0 6px 18px -6px rgba(21,19,58,.18);
+--WG__shadow-lg:0 22px 48px -16px rgba(21,19,58,.28);
+--WG__shadow-glow:0 8px 22px -6px rgba(91,61,245,.55);
+/* 9. MOTION */
+--WG__duration-fast:120ms;--WG__duration-base:200ms;--WG__ease:cubic-bezier(.3,.7,.2,1);
+/* 10. TILES */
+--WG__tile-size-sm:2.5rem;--WG__tile-size-md:3.5rem;--WG__tile-size-lg:4.5rem;--WG__tile-gap:.5rem;
+/* 11. LAYOUT */
+--WG__container:72rem;--WG__control-height-sm:2.25rem;--WG__control-height-md:2.875rem;--WG__control-height-lg:3.5rem;
+}
+.WG__theme-dark{
+--WG__color-bg:#0f0d2b;--WG__color-surface:#191748;--WG__color-surface-2:#23215b;
+--WG__color-text:#f3f2ff;--WG__color-muted:#a9a6d6;--WG__color-border:#2f2d6c;--WG__color-border-strong:#45428f;
+--WG__color-primary-soft:#2a2570;--WG__shadow-md:0 6px 18px -6px rgba(0,0,0,.5);--WG__shadow-lg:0 22px 48px -16px rgba(0,0,0,.6);
+}
+
+/* ---------- BASE ---------- */
+.WG__body{margin:0;font:var(--WG__font-weight-regular) var(--WG__font-size-md)/var(--WG__line-height-base) var(--WG__font-body);background:var(--WG__color-bg);color:var(--WG__color-text);-webkit-font-smoothing:antialiased}
+.WG__theme-dark.WG__body,.WG__theme-dark{background:var(--WG__color-bg);color:var(--WG__color-text)}
+:focus-visible{outline:3px solid var(--WG__color-focus);outline-offset:2px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* ---------- TYPOGRAPHY ---------- */
+.WG__display,.WG__h1,.WG__h2,.WG__h3,.WG__h4,.WG__h5,.WG__h6{margin:0;font-family:var(--WG__font-display);font-weight:var(--WG__font-weight-bold);line-height:var(--WG__line-height-tight);letter-spacing:var(--WG__letter-spacing-tight)}
+.WG__display{font-size:var(--WG__font-size-display);font-weight:var(--WG__font-weight-black)}
+.WG__h1{font-size:var(--WG__font-size-h1)}.WG__h2{font-size:var(--WG__font-size-h2)}.WG__h3{font-size:var(--WG__font-size-h3)}
+.WG__h4{font-size:var(--WG__font-size-h4)}.WG__h5{font-size:var(--WG__font-size-h5)}.WG__h6{font-size:var(--WG__font-size-h6)}
+.WG__lead{font-size:var(--WG__font-size-lg);color:var(--WG__color-muted);max-width:60ch}
+.WG__text{margin:0}.WG__small{font-size:var(--WG__font-size-sm)}.WG__caption{font-size:var(--WG__font-size-xs);color:var(--WG__color-muted)}
+.WG__code{font-family:var(--WG__font-mono);font-size:.85em;background:var(--WG__color-surface-2);padding:.1em .4em;border-radius:var(--WG__radius-sm)}
+/* font-size utilities */
+.WG__font-size-display{font-size:var(--WG__font-size-display)}.WG__font-size-h1{font-size:var(--WG__font-size-h1)}.WG__font-size-h2{font-size:var(--WG__font-size-h2)}
+.WG__font-size-h3{font-size:var(--WG__font-size-h3)}.WG__font-size-h4{font-size:var(--WG__font-size-h4)}.WG__font-size-h5{font-size:var(--WG__font-size-h5)}
+.WG__font-size-h6{font-size:var(--WG__font-size-h6)}.WG__font-size-lg{font-size:var(--WG__font-size-lg)}.WG__font-size-md{font-size:var(--WG__font-size-md)}
+.WG__font-size-sm{font-size:var(--WG__font-size-sm)}.WG__font-size-xs{font-size:var(--WG__font-size-xs)}
+.WG__font-weight-regular{font-weight:400}.WG__font-weight-medium{font-weight:500}.WG__font-weight-semibold{font-weight:600}.WG__font-weight-bold{font-weight:700}
+.WG__font-display{font-family:var(--WG__font-display)}.WG__font-body{font-family:var(--WG__font-body)}.WG__font-mono{font-family:var(--WG__font-mono)}
+.WG__text-muted{color:var(--WG__color-muted)}.WG__text-primary{color:var(--WG__color-primary)}.WG__text-success{color:var(--WG__color-success)}.WG__text-danger{color:var(--WG__color-danger)}
+.WG__text-gradient{background:var(--WG__gradient-aurora);-webkit-background-clip:text;background-clip:text;color:transparent}
+.WG__text-center{text-align:center}
+
+/* ---------- SPACING + LAYOUT UTILITIES ---------- */
+.WG__mt-1{margin-top:var(--WG__space-1)}.WG__mt-2{margin-top:var(--WG__space-2)}.WG__mt-3{margin-top:var(--WG__space-3)}.WG__mt-4{margin-top:var(--WG__space-4)}.WG__mt-5{margin-top:var(--WG__space-5)}.WG__mt-6{margin-top:var(--WG__space-6)}
+.WG__mb-1{margin-bottom:var(--WG__space-1)}.WG__mb-2{margin-bottom:var(--WG__space-2)}.WG__mb-3{margin-bottom:var(--WG__space-3)}.WG__mb-4{margin-bottom:var(--WG__space-4)}.WG__mb-5{margin-bottom:var(--WG__space-5)}.WG__mb-6{margin-bottom:var(--WG__space-6)}
+.WG__p-1{padding:var(--WG__space-1)}.WG__p-2{padding:var(--WG__space-2)}.WG__p-3{padding:var(--WG__space-3)}.WG__p-4{padding:var(--WG__space-4)}.WG__p-5{padding:var(--WG__space-5)}.WG__p-6{padding:var(--WG__space-6)}
+.WG__gap-1{gap:var(--WG__space-1)}.WG__gap-2{gap:var(--WG__space-2)}.WG__gap-3{gap:var(--WG__space-3)}.WG__gap-4{gap:var(--WG__space-4)}.WG__gap-5{gap:var(--WG__space-5)}.WG__gap-6{gap:var(--WG__space-6)}
+.WG__container{max-width:var(--WG__container);margin-inline:auto;padding-inline:var(--WG__space-4)}
+.WG__stack{display:flex;flex-direction:column;gap:var(--WG__space-4)}
+.WG__cluster{display:flex;flex-wrap:wrap;align-items:center;gap:var(--WG__space-3)}
+.WG__grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(14rem,1fr));gap:var(--WG__space-4)}
+.WG__radius-sm{border-radius:var(--WG__radius-sm)}.WG__radius-md{border-radius:var(--WG__radius-md)}.WG__radius-lg{border-radius:var(--WG__radius-lg)}.WG__radius-xl{border-radius:var(--WG__radius-xl)}.WG__radius-pill{border-radius:var(--WG__radius-pill)}
+.WG__shadow-sm{box-shadow:var(--WG__shadow-sm)}.WG__shadow-md{box-shadow:var(--WG__shadow-md)}.WG__shadow-lg{box-shadow:var(--WG__shadow-lg)}.WG__shadow-glow{box-shadow:var(--WG__shadow-glow)}
+
+/* ---------- BUTTON ---------- */
+.WG__btn{--_h:var(--WG__control-height-md);display:inline-flex;align-items:center;justify-content:center;gap:var(--WG__space-2);height:var(--_h);padding:0 var(--WG__space-5);border:var(--WG__border-width) solid var(--WG__color-border-strong);border-radius:var(--WG__radius-md);background:var(--WG__color-surface);color:var(--WG__color-text);font:var(--WG__font-weight-semibold) var(--WG__font-size-md)/1 var(--WG__font-body);cursor:pointer;text-decoration:none;white-space:nowrap;transition:transform var(--WG__duration-fast) var(--WG__ease),box-shadow var(--WG__duration-base),background var(--WG__duration-base),filter var(--WG__duration-base)}
+.WG__btn:hover{transform:translateY(-1px);box-shadow:var(--WG__shadow-md)}.WG__btn:active{transform:translateY(1px);box-shadow:none}
+.WG__btn--primary{border-color:transparent;background:var(--WG__gradient-aurora);color:#fff;box-shadow:var(--WG__shadow-glow)}.WG__btn--primary:hover{filter:brightness(1.08);box-shadow:var(--WG__shadow-glow)}
+.WG__btn--sunrise{border-color:transparent;background:var(--WG__gradient-sunrise);color:var(--WG__ink-900)}
+.WG__btn--success{border-color:transparent;background:var(--WG__gradient-meadow);color:var(--WG__ink-900)}
+.WG__btn--soft{border-color:transparent;background:var(--WG__color-primary-soft);color:var(--WG__color-primary)}
+.WG__btn--ghost{border-color:transparent;background:transparent}.WG__btn--ghost:hover{background:var(--WG__color-surface-2);box-shadow:none}
+.WG__btn--danger{border-color:transparent;background:var(--WG__color-danger);color:#fff}
+.WG__btn--outline-gradient{border:var(--WG__border-width-thick) solid transparent;background:linear-gradient(var(--WG__color-surface),var(--WG__color-surface)) padding-box,var(--WG__gradient-aurora) border-box}
+.WG__btn--link{border-color:transparent;background:none;padding:0;height:auto;color:var(--WG__color-primary);text-decoration:underline;text-underline-offset:.2em}
+.WG__btn--sm{--_h:var(--WG__control-height-sm);padding:0 var(--WG__space-4);font-size:var(--WG__font-size-sm);border-radius:var(--WG__radius-sm)}
+.WG__btn--lg{--_h:var(--WG__control-height-lg);padding:0 var(--WG__space-6);font-size:var(--WG__font-size-lg);border-radius:var(--WG__radius-lg)}
+.WG__btn--pill{border-radius:var(--WG__radius-pill)}.WG__btn--block{display:flex;width:100%}
+.WG__btn--icon{width:var(--_h);padding:0}
+.WG__btn[disabled],.WG__btn--disabled{opacity:.45;pointer-events:none;box-shadow:none}
+.WG__btn__icon{width:1.15em;height:1.15em;flex:none}
+
+/* ---------- TILE (core game piece) ---------- */
+.WG__tile{--_s:var(--WG__tile-size-md);position:relative;display:inline-grid;place-items:center;width:var(--_s);height:var(--_s);border:var(--WG__border-width-thick) solid var(--WG__color-border-strong);border-bottom-width:5px;border-radius:var(--WG__radius-md);background:var(--WG__color-surface);color:var(--WG__color-text);font:var(--WG__font-weight-black) calc(var(--_s)*.5)/1 var(--WG__font-display);text-transform:uppercase;user-select:none;transition:transform var(--WG__duration-fast) var(--WG__ease),box-shadow var(--WG__duration-base)}
+.WG__tile--sm{--_s:var(--WG__tile-size-sm);border-radius:var(--WG__radius-sm)}.WG__tile--lg{--_s:var(--WG__tile-size-lg);border-radius:var(--WG__radius-lg)}
+.WG__tile--interactive{cursor:pointer}.WG__tile--interactive:hover{transform:translateY(-3px);box-shadow:var(--WG__shadow-md)}.WG__tile--interactive:active{transform:translateY(2px);border-bottom-width:2px}
+.WG__tile--empty{border-style:dashed;border-bottom-width:var(--WG__border-width-thick);background:transparent;color:transparent}
+.WG__tile--selected{border-color:#2c1fa8;background:var(--WG__gradient-aurora);color:#fff;box-shadow:var(--WG__shadow-glow)}
+.WG__tile--correct{border-color:#0c7a4c;background:var(--WG__gradient-meadow);color:var(--WG__ink-900)}
+.WG__tile--present{border-color:#c98a0a;background:var(--WG__gradient-sunrise);color:var(--WG__ink-900)}
+.WG__tile--absent{border-color:var(--WG__ink-500);background:var(--WG__ink-300);color:var(--WG__ink-700)}
+.WG__tile--locked{opacity:.5;pointer-events:none}
+.WG__tile__points{position:absolute;right:.35em;bottom:.15em;font:var(--WG__font-weight-semibold) calc(var(--_s)*.2)/1 var(--WG__font-body)}
+.WG__rack{display:inline-flex;flex-wrap:wrap;justify-content:center;gap:var(--WG__tile-gap);padding:var(--WG__space-4);border-radius:var(--WG__radius-xl);background:var(--WG__color-surface-2)}
+.WG__key{display:inline-grid;place-items:center;min-width:2.25rem;height:3rem;padding:0 var(--WG__space-2);border:0;border-bottom:3px solid var(--WG__color-border-strong);border-radius:var(--WG__radius-sm);background:var(--WG__color-surface);color:var(--WG__color-text);font:var(--WG__font-weight-bold) var(--WG__font-size-sm)/1 var(--WG__font-body);cursor:pointer}
+.WG__key:active{transform:translateY(2px);border-bottom-width:1px}
+.WG__key--correct{background:var(--WG__gradient-meadow);border-color:#0c7a4c}.WG__key--present{background:var(--WG__gradient-sunrise);border-color:#c98a0a}.WG__key--absent{background:var(--WG__ink-300);color:var(--WG__ink-700)}
+
+/* ---------- FORMS ---------- */
+.WG__field{display:flex;flex-direction:column;gap:var(--WG__space-2)}
+.WG__label{font-size:var(--WG__font-size-sm);font-weight:var(--WG__font-weight-semibold)}
+.WG__hint{font-size:var(--WG__font-size-xs);color:var(--WG__color-muted)}
+.WG__input,.WG__select,.WG__textarea{width:100%;height:var(--WG__control-height-md);padding:0 var(--WG__space-4);border:var(--WG__border-width) solid var(--WG__color-border-strong);border-radius:var(--WG__radius-md);background:var(--WG__color-surface);color:var(--WG__color-text);font:inherit;transition:border-color var(--WG__duration-fast),box-shadow var(--WG__duration-fast)}
+.WG__textarea{height:auto;min-height:6rem;padding:var(--WG__space-3) var(--WG__space-4);resize:vertical}
+.WG__input:focus,.WG__select:focus,.WG__textarea:focus{outline:0;border-color:var(--WG__color-primary);box-shadow:0 0 0 4px var(--WG__color-focus)}
+.WG__input--sm{height:var(--WG__control-height-sm)}.WG__input--lg{height:var(--WG__control-height-lg);font-size:var(--WG__font-size-lg)}
+.WG__input--error{border-color:var(--WG__color-danger)}.WG__input--success{border-color:var(--WG__color-success)}
+.WG__input--letter{width:var(--WG__tile-size-md);height:var(--WG__tile-size-md);padding:0;text-align:center;text-transform:uppercase;font:var(--WG__font-weight-black) 1.75rem var(--WG__font-display)}
+.WG__input[disabled]{opacity:.5;background:var(--WG__color-surface-2)}
+.WG__check{display:inline-flex;align-items:center;gap:var(--WG__space-2);cursor:pointer}
+.WG__check input{width:1.25rem;height:1.25rem;accent-color:var(--WG__violet-500)}
+.WG__switch{position:relative;display:inline-block;width:2.75rem;height:1.6rem}
+.WG__switch input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer;z-index:1}
+.WG__switch__track{position:absolute;inset:0;border-radius:var(--WG__radius-pill);background:var(--WG__color-border-strong);transition:background var(--WG__duration-base)}
+.WG__switch__track::after{content:"";position:absolute;top:.2rem;left:.2rem;width:1.2rem;height:1.2rem;border-radius:50%;background:#fff;box-shadow:var(--WG__shadow-sm);transition:transform var(--WG__duration-base) var(--WG__ease)}
+.WG__switch input:checked+.WG__switch__track{background:var(--WG__gradient-aurora)}.WG__switch input:checked+.WG__switch__track::after{transform:translateX(1.15rem)}
+.WG__switch input:focus-visible+.WG__switch__track{outline:3px solid var(--WG__color-focus);outline-offset:2px}
+
+/* ---------- BADGE, CHIP, ALERT ---------- */
+.WG__badge{display:inline-flex;align-items:center;gap:var(--WG__space-1);padding:.2em .7em;border-radius:var(--WG__radius-pill);background:var(--WG__color-surface-2);color:var(--WG__color-text);font-size:var(--WG__font-size-xs);font-weight:var(--WG__font-weight-bold)}
+.WG__badge--primary{background:var(--WG__gradient-aurora);color:#fff}.WG__badge--success{background:var(--WG__gradient-meadow);color:var(--WG__ink-900)}.WG__badge--warning{background:var(--WG__gradient-sunrise);color:var(--WG__ink-900)}.WG__badge--danger{background:var(--WG__color-danger);color:#fff}
+.WG__chip{display:inline-flex;align-items:center;height:2rem;padding:0 var(--WG__space-3);border:var(--WG__border-width) solid var(--WG__color-border-strong);border-radius:var(--WG__radius-pill);font-size:var(--WG__font-size-sm);font-weight:var(--WG__font-weight-medium);background:var(--WG__color-surface)}
+.WG__chip--active{border-color:transparent;background:var(--WG__color-primary-soft);color:var(--WG__color-primary)}
+.WG__alert{display:flex;gap:var(--WG__space-3);padding:var(--WG__space-3) var(--WG__space-4);border-left:4px solid var(--WG__color-info);border-radius:var(--WG__radius-md);background:var(--WG__color-surface);box-shadow:var(--WG__shadow-sm);font-size:var(--WG__font-size-sm)}
+.WG__alert--success{border-color:var(--WG__color-success)}.WG__alert--warning{border-color:var(--WG__color-warning)}.WG__alert--danger{border-color:var(--WG__color-danger)}
+.WG__alert__title{display:block;font-weight:var(--WG__font-weight-bold)}
+
+/* ---------- CARD, PROGRESS, TABS, MODAL, TOAST ---------- */
+.WG__card{padding:var(--WG__space-5);border:var(--WG__border-width) solid var(--WG__color-border);border-radius:var(--WG__radius-lg);background:var(--WG__color-surface);box-shadow:var(--WG__shadow-sm)}
+.WG__card--raised{box-shadow:var(--WG__shadow-md);border-color:transparent}
+.WG__card--featured{border-color:transparent;background:var(--WG__gradient-dusk);color:#fff}
+.WG__card__title{margin:0 0 var(--WG__space-2);font:var(--WG__font-weight-bold) var(--WG__font-size-h5)/1.2 var(--WG__font-display)}
+.WG__card__meta{margin:0;font-size:var(--WG__font-size-sm);opacity:.75}
+.WG__progress{height:.75rem;border-radius:var(--WG__radius-pill);background:var(--WG__color-surface-2);overflow:hidden}
+.WG__progress__bar{height:100%;width:var(--WG__value,50%);border-radius:inherit;background:var(--WG__gradient-aurora)}
+.WG__progress--sunrise .WG__progress__bar{background:var(--WG__gradient-sunrise)}
+.WG__timer{display:inline-flex;align-items:center;gap:var(--WG__space-2);padding:.4em 1em;border-radius:var(--WG__radius-pill);background:var(--WG__color-surface-2);font:var(--WG__font-weight-bold) var(--WG__font-size-lg)/1 var(--WG__font-display);font-variant-numeric:tabular-nums}
+.WG__timer--urgent{background:var(--WG__color-danger);color:#fff}
+.WG__score{display:inline-flex;flex-direction:column;align-items:center;min-width:5rem;padding:var(--WG__space-3) var(--WG__space-4);border-radius:var(--WG__radius-lg);background:var(--WG__color-surface-2)}
+.WG__score__value{font:var(--WG__font-weight-black) var(--WG__font-size-h2)/1 var(--WG__font-display)}.WG__score__label{font-size:var(--WG__font-size-xs);color:var(--WG__color-muted)}
+.WG__tabs{display:inline-flex;gap:var(--WG__space-1);padding:var(--WG__space-1);border-radius:var(--WG__radius-pill);background:var(--WG__color-surface-2)}
+.WG__tabs__item{padding:.5em 1.1em;border:0;border-radius:var(--WG__radius-pill);background:none;color:var(--WG__color-muted);font:var(--WG__font-weight-semibold) var(--WG__font-size-sm)/1 var(--WG__font-body);cursor:pointer}
+.WG__tabs__item--active{background:var(--WG__color-surface);color:var(--WG__color-text);box-shadow:var(--WG__shadow-sm)}
+.WG__modal{max-width:26rem;border-radius:var(--WG__radius-xl);background:var(--WG__color-surface);box-shadow:var(--WG__shadow-lg);overflow:hidden}
+.WG__modal__header{padding:var(--WG__space-5) var(--WG__space-5) 0}.WG__modal__body{padding:var(--WG__space-3) var(--WG__space-5) var(--WG__space-5)}
+.WG__modal__footer{display:flex;justify-content:flex-end;gap:var(--WG__space-2);padding:var(--WG__space-4) var(--WG__space-5);background:var(--WG__color-surface-2)}
+.WG__toast{display:inline-flex;align-items:center;gap:var(--WG__space-3);padding:var(--WG__space-3) var(--WG__space-4);border-radius:var(--WG__radius-pill);background:var(--WG__ink-900);color:#fff;box-shadow:var(--WG__shadow-lg);font-size:var(--WG__font-size-sm);font-weight:var(--WG__font-weight-semibold)}
+
+/* ---------- DOC CHROME (this page only) ---------- */
+.WG__doc{display:grid;grid-template-columns:15rem 1fr;min-height:100vh}
+.WG__doc__nav{position:sticky;top:0;align-self:start;height:100vh;padding:var(--WG__space-5);border-right:var(--WG__border-width) solid var(--WG__color-border);overflow:auto}
+.WG__doc__nav a{display:block;padding:.4em .75em;border-radius:var(--WG__radius-sm);color:var(--WG__color-muted);font-size:var(--WG__font-size-sm);font-weight:var(--WG__font-weight-medium);text-decoration:none}
+.WG__doc__nav a:hover{background:var(--WG__color-surface-2);color:var(--WG__color-text)}
+.WG__doc__main{padding:var(--WG__space-7) var(--WG__space-6);max-width:62rem}
+.WG__doc__section{padding-top:var(--WG__space-7);scroll-margin-top:0}
+.WG__doc__section>h2{margin:0 0 var(--WG__space-2)}
+.WG__doc__section>h3{margin:var(--WG__space-6) 0 var(--WG__space-3);font:var(--WG__font-weight-bold) var(--WG__font-size-h6)/1.2 var(--WG__font-display)}
+.WG__doc__demo{padding:var(--WG__space-5);border:var(--WG__border-width) solid var(--WG__color-border);border-radius:var(--WG__radius-lg);background:var(--WG__color-surface)}
+.WG__doc__swatches{display:grid;grid-template-columns:repeat(auto-fill,minmax(8rem,1fr));gap:var(--WG__space-3)}
+.WG__doc__sw{display:flex;flex-direction:column;gap:var(--WG__space-1);font-size:var(--WG__font-size-xs)}
+.WG__doc__sw i{display:block;height:3.5rem;border-radius:var(--WG__radius-md);box-shadow:inset 0 0 0 1px rgba(21,19,58,.1)}
+.WG__doc__sw code{font-family:var(--WG__font-mono);color:var(--WG__color-muted);word-break:break-all}
+.WG__doc__table{width:100%;border-collapse:collapse;font-size:var(--WG__font-size-sm)}
+.WG__doc__table td,.WG__doc__table th{padding:var(--WG__space-3);border-bottom:1px solid var(--WG__color-border);text-align:left;vertical-align:middle}
+.WG__doc__table code{font-family:var(--WG__font-mono);font-size:var(--WG__font-size-xs);color:var(--WG__color-primary)}
+.WG__doc__space{display:block;height:1rem;border-radius:var(--WG__radius-sm);background:var(--WG__gradient-aurora)}
+.WG__doc__dark{padding:var(--WG__space-5);border-radius:var(--WG__radius-lg)}
+@media(max-width:52rem){.WG__doc{grid-template-columns:1fr}.WG__doc__nav{position:static;height:auto;border:0}.WG__doc__main{padding:var(--WG__space-5) var(--WG__space-4)}}
+</style>
+</head>
+<body class="WG__body">
+<div class="WG__doc">
+<nav class="WG__doc__nav" aria-label="Sections">
+  <p class="WG__h5 WG__mb-4">WG UI Kit</p>
+  <a href="#intro">Introduction</a><a href="#colors">Colors</a><a href="#gradients">Gradients</a><a href="#typography">Typography</a><a href="#spacing">Spacing</a><a href="#shape">Radius and shadows</a>
+  <a href="#buttons">Buttons</a><a href="#tiles">Tiles and keys</a><a href="#forms">Forms</a><a href="#feedback">Badges and alerts</a><a href="#surfaces">Cards and progress</a><a href="#overlays">Tabs, modal, toast</a><a href="#theme">Dark theme</a>
+</nav>
+<main class="WG__doc__main">
+
+<section class="WG__doc__section" id="intro" style="padding-top:0">
+  <h1 class="WG__display WG__text-gradient">WG UI Kit</h1>
+  <p class="WG__lead WG__mt-3">A minimalist design system for tile-based word games. Every value is a CSS variable, every class follows BEM with the <code class="WG__code">WG__</code> prefix.</p>
+  <h3>Naming convention</h3>
+  <table class="WG__doc__table">
+    <tr><td>Block</td><td><code>WG__btn</code></td></tr>
+    <tr><td>Element</td><td><code>WG__btn__icon</code></td></tr>
+    <tr><td>Modifier</td><td><code>WG__btn--primary</code></td></tr>
+    <tr><td>Variable</td><td><code>--WG__color-primary</code></td></tr>
+    <tr><td>Utility</td><td><code>WG__font-size-h1</code>, <code>WG__mt-4</code>, <code>WG__gap-3</code></td></tr>
+  </table>
+</section>
+
+<section class="WG__doc__section" id="colors">
+  <h2 class="WG__h2">Colors</h2>
+  <p class="WG__text-muted">Raw palette first, then semantic tokens. Use semantic tokens in components so the dark theme works for free.</p>
+  <h3>Ink (neutrals)</h3>
+  <div class="WG__doc__swatches">
+    <div class="WG__doc__sw"><i style="background:var(--WG__ink-50)"></i><b>ink-50</b><code>--WG__ink-50</code></div>
+    <div class="WG__doc__sw"><i style="background:var(--WG__ink-100)"></i><b>ink-100</b><code>--WG__ink-100</code></div>
+    <div class="WG__doc__sw"><i style="background:var(--WG__ink-300)"></i><b>ink-300</b><code>--WG__ink-300</code></div>
+    <div class="WG__doc__sw"><i style="background:var(--WG__ink-500)"></i><b>ink-500</b><code>--WG__ink-500</code></div>
+    <div class="WG__doc__sw"><i style="background:var(--WG__ink-700)"></i><b>ink-700</b><code>--WG__ink-700</code></div>
+    <div class="WG__doc__sw"><i style="background:var(--WG__ink-900)"></i><b>ink-900</b><code>--WG__ink-900</code></div>
+  </div>
+  <h3>Brand and status</h3>
+  <div class="WG__doc__swatches">
+    <div class="WG__doc__sw"><i style="background:var(--WG__violet-500)"></i><b>violet-500</b><code>--WG__violet-500</code></div>
+    <div class="WG__doc__sw"><i style="background:var(--WG__violet-700)"></i><b>violet-700</b><code>--WG__violet-700</code></div>
+    <div class="WG__doc__sw"><i style="background:var(--WG__violet-100)"></i><b>violet-100</b><code>--WG__violet-100</code></div>
+    <div class="WG__doc__sw"><i style="background:var(--WG__teal-500)"></i><b>teal-500</b><code>--WG__teal-500</code></div>
+    <div class="WG__doc__sw"><i style="background:var(--WG__pink-500)"></i><b>pink-500</b><code>--WG__pink-500</code></div>
+    <div class="WG__doc__sw"><i style="background:var(--WG__amber-400)"></i><b>amber-400</b><code>--WG__amber-400</code></div>
+    <div class="WG__doc__sw"><i style="background:var(--WG__green-500)"></i><b>green-500</b><code>--WG__green-500</code></div>
+    <div class="WG__doc__sw"><i style="background:var(--WG__red-500)"></i><b>red-500</b><code>--WG__red-500</code></div>
+    <div class="WG__doc__sw"><i style="background:var(--WG__blue-500)"></i><b>blue-500</b><code>--WG__blue-500</code></div>
+  </div>
+  <h3>Semantic</h3>
+  <div class="WG__doc__swatches">
+    <div class="WG__doc__sw"><i style="background:var(--WG__color-bg)"></i><b>bg</b><code>--WG__color-bg</code></div>
+    <div class="WG__doc__sw"><i style="background:var(--WG__color-surface)"></i><b>surface</b><code>--WG__color-surface</code></div>
+    <div class="WG__doc__sw"><i style="background:var(--WG__color-surface-2)"></i><b>surface-2</b><code>--WG__color-surface-2</code></div>
+    <div class="WG__doc__sw"><i style="background:var(--WG__color-text)"></i><b>text</b><code>--WG__color-text</code></div>
+    <div class="WG__doc__sw"><i style="background:var(--WG__color-muted)"></i><b>muted</b><code>--WG__color-muted</code></div>
+    <div class="WG__doc__sw"><i style="background:var(--WG__color-border-strong)"></i><b>border-strong</b><code>--WG__color-border-strong</code></div>
+    <div class="WG__doc__sw"><i style="background:var(--WG__color-primary)"></i><b>primary</b><code>--WG__color-primary</code></div>
+    <div class="WG__doc__sw"><i style="background:var(--WG__color-success)"></i><b>success</b><code>--WG__color-success</code></div>
+    <div class="WG__doc__sw"><i style="background:var(--WG__color-warning)"></i><b>warning</b><code>--WG__color-warning</code></div>
+    <div class="WG__doc__sw"><i style="background:var(--WG__color-danger)"></i><b>danger</b><code>--WG__color-danger</code></div>
+    <div class="WG__doc__sw"><i style="background:var(--WG__color-info)"></i><b>info</b><code>--WG__color-info</code></div>
+  </div>
+</section>
+
+<section class="WG__doc__section" id="gradients">
+  <h2 class="WG__h2">Gradients</h2>
+  <div class="WG__doc__swatches">
+    <div class="WG__doc__sw"><i style="background:var(--WG__gradient-aurora)"></i><b>aurora</b><code>--WG__gradient-aurora</code></div>
+    <div class="WG__doc__sw"><i style="background:var(--WG__gradient-sunrise)"></i><b>sunrise</b><code>--WG__gradient-sunrise</code></div>
+    <div class="WG__doc__sw"><i style="background:var(--WG__gradient-dusk)"></i><b>dusk</b><code>--WG__gradient-dusk</code></div>
+    <div class="WG__doc__sw"><i style="background:var(--WG__gradient-meadow)"></i><b>meadow</b><code>--WG__gradient-meadow</code></div>
+  </div>
+</section>
+
+<section class="WG__doc__section" id="typography">
+  <h2 class="WG__h2">Typography</h2>
+  <p class="WG__text-muted">Display: Bricolage Grotesque. Body: Figtree. Headings use <code class="WG__code">WG__h1</code> to <code class="WG__code">WG__h6</code>; size-only utilities use <code class="WG__code">WG__font-size-*</code>.</p>
+  <table class="WG__doc__table">
+    <tr><th>Class</th><th>Variable</th><th>Specimen</th></tr>
+    <tr><td><code>WG__font-size-display</code></td><td><code>--WG__font-size-display</code></td><td class="WG__display" style="font-size:2.5rem">Spell</td></tr>
+    <tr><td><code>WG__font-size-h1</code></td><td><code>--WG__font-size-h1</code></td><td class="WG__h1" style="font-size:2.25rem">Find the word</td></tr>
+    <tr><td><code>WG__font-size-h2</code></td><td><code>--WG__font-size-h2</code></td><td class="WG__h2">Find the word</td></tr>
+    <tr><td><code>WG__font-size-h3</code></td><td><code>--WG__font-size-h3</code></td><td class="WG__h3">Find the word</td></tr>
+    <tr><td><code>WG__font-size-h4</code></td><td><code>--WG__font-size-h4</code></td><td class="WG__h4">Find the word</td></tr>
+    <tr><td><code>WG__font-size-h5</code></td><td><code>--WG__font-size-h5</code></td><td class="WG__h5">Find the word</td></tr>
+    <tr><td><code>WG__font-size-h6</code></td><td><code>--WG__font-size-h6</code></td><td class="WG__h6">Find the word</td></tr>
+    <tr><td><code>WG__font-size-lg</code></td><td><code>--WG__font-size-lg</code></td><td class="WG__font-size-lg">Make as many words as you can</td></tr>
+    <tr><td><code>WG__font-size-md</code></td><td><code>--WG__font-size-md</code></td><td>Make as many words as you can</td></tr>
+    <tr><td><code>WG__font-size-sm</code></td><td><code>--WG__font-size-sm</code></td><td class="WG__font-size-sm">Make as many words as you can</td></tr>
+    <tr><td><code>WG__font-size-xs</code></td><td><code>--WG__font-size-xs</code></td><td class="WG__font-size-xs">Make as many words as you can</td></tr>
+  </table>
+  <h3>Weights and families</h3>
+  <div class="WG__doc__demo WG__cluster WG__gap-5">
+    <span class="WG__font-weight-regular">Regular 400</span><span class="WG__font-weight-medium">Medium 500</span><span class="WG__font-weight-semibold">Semibold 600</span><span class="WG__font-weight-bold">Bold 700</span>
+    <span class="WG__font-display WG__font-weight-bold">font-display</span><span class="WG__font-mono">font-mono</span>
+  </div>
+  <p class="WG__caption WG__mt-2">Also: <code class="WG__code">--WG__line-height-tight | snug | base</code>, <code class="WG__code">--WG__letter-spacing-tight | normal | wide</code>, <code class="WG__code">WG__text-muted | primary | success | danger | gradient</code>.</p>
+</section>
+
+<section class="WG__doc__section" id="spacing">
+  <h2 class="WG__h2">Spacing</h2>
+  <p class="WG__text-muted">4px base. Utilities: <code class="WG__code">WG__mt-1..6</code>, <code class="WG__code">WG__mb-1..6</code>, <code class="WG__code">WG__p-1..6</code>, <code class="WG__code">WG__gap-1..6</code>. Layout helpers: <code class="WG__code">WG__container</code>, <code class="WG__code">WG__stack</code>, <code class="WG__code">WG__cluster</code>, <code class="WG__code">WG__grid</code>.</p>
+  <table class="WG__doc__table">
+    <tr><td><code>--WG__space-1</code></td><td>4px</td><td><span class="WG__doc__space" style="width:var(--WG__space-1)"></span></td></tr>
+    <tr><td><code>--WG__space-2</code></td><td>8px</td><td><span class="WG__doc__space" style="width:var(--WG__space-2)"></span></td></tr>
+    <tr><td><code>--WG__space-3</code></td><td>12px</td><td><span class="WG__doc__space" style="width:var(--WG__space-3)"></span></td></tr>
+    <tr><td><code>--WG__space-4</code></td><td>16px</td><td><span class="WG__doc__space" style="width:var(--WG__space-4)"></span></td></tr>
+    <tr><td><code>--WG__space-5</code></td><td>24px</td><td><span class="WG__doc__space" style="width:var(--WG__space-5)"></span></td></tr>
+    <tr><td><code>--WG__space-6</code></td><td>32px</td><td><span class="WG__doc__space" style="width:var(--WG__space-6)"></span></td></tr>
+    <tr><td><code>--WG__space-7</code></td><td>48px</td><td><span class="WG__doc__space" style="width:var(--WG__space-7)"></span></td></tr>
+    <tr><td><code>--WG__space-8</code></td><td>64px</td><td><span class="WG__doc__space" style="width:var(--WG__space-8)"></span></td></tr>
+  </table>
+</section>
+
+<section class="WG__doc__section" id="shape">
+  <h2 class="WG__h2">Radius and shadows</h2>
+  <div class="WG__cluster WG__gap-4">
+    <div class="WG__card WG__radius-sm WG__shadow-sm"><code class="WG__code">radius-sm</code></div>
+    <div class="WG__card WG__radius-md WG__shadow-md"><code class="WG__code">radius-md</code></div>
+    <div class="WG__card WG__radius-lg WG__shadow-lg"><code class="WG__code">radius-lg</code></div>
+    <div class="WG__card WG__radius-xl WG__shadow-glow"><code class="WG__code">radius-xl + glow</code></div>
+    <div class="WG__card WG__radius-pill"><code class="WG__code">radius-pill</code></div>
+  </div>
+  <p class="WG__caption WG__mt-2">Variables: <code class="WG__code">--WG__radius-sm | md | lg | xl | pill</code>, <code class="WG__code">--WG__shadow-sm | md | lg | glow</code>, <code class="WG__code">--WG__border-width</code>.</p>
+</section>
+
+<section class="WG__doc__section" id="buttons">
+  <h2 class="WG__h2">Buttons</h2>
+  <h3>Variants</h3>
+  <div class="WG__doc__demo WG__cluster">
+    <button class="WG__btn WG__btn--primary">Play</button><button class="WG__btn">Secondary</button><button class="WG__btn WG__btn--soft">Soft</button>
+    <button class="WG__btn WG__btn--sunrise">Hint</button><button class="WG__btn WG__btn--success">Submit word</button><button class="WG__btn WG__btn--outline-gradient">Daily</button>
+    <button class="WG__btn WG__btn--ghost">Skip</button><button class="WG__btn WG__btn--danger">Give up</button><button class="WG__btn WG__btn--link">Rules</button><button class="WG__btn WG__btn--primary" disabled>Disabled</button>
+  </div>
+  <h3>Sizes, shapes, icon</h3>
+  <div class="WG__doc__demo WG__cluster">
+    <button class="WG__btn WG__btn--primary WG__btn--sm">Small</button><button class="WG__btn WG__btn--primary">Medium</button><button class="WG__btn WG__btn--primary WG__btn--lg">Large</button>
+    <button class="WG__btn WG__btn--primary WG__btn--pill">Pill</button>
+    <button class="WG__btn WG__btn--icon" aria-label="Shuffle"><svg class="WG__btn__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg></button>
+    <button class="WG__btn WG__btn--soft"><svg class="WG__btn__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg>With icon</button>
+  </div>
+  <div class="WG__mt-3"><button class="WG__btn WG__btn--primary WG__btn--lg WG__btn--block">Block button</button></div>
+</section>
+
+<section class="WG__doc__section" id="tiles">
+  <h2 class="WG__h2">Tiles and keys</h2>
+  <p class="WG__text-muted">The core piece. Size is driven by <code class="WG__code">--_s</code>, so the letter and points scale with it.</p>
+  <h3>Sizes</h3>
+  <div class="WG__doc__demo WG__cluster">
+    <span class="WG__tile WG__tile--sm">a</span><span class="WG__tile">b</span><span class="WG__tile WG__tile--lg">c<span class="WG__tile__points">3</span></span>
+  </div>
+  <h3>States</h3>
+  <div class="WG__doc__demo WG__cluster">
+    <span class="WG__tile WG__tile--interactive">d</span><span class="WG__tile WG__tile--selected">e</span><span class="WG__tile WG__tile--correct">f</span><span class="WG__tile WG__tile--present">g</span><span class="WG__tile WG__tile--absent">h</span><span class="WG__tile WG__tile--empty">i</span><span class="WG__tile WG__tile--locked">j</span>
+  </div>
+  <p class="WG__caption WG__mt-2"><code class="WG__code">--interactive | --selected | --correct | --present | --absent | --empty | --locked</code></p>
+  <h3>Rack</h3>
+  <div class="WG__doc__demo WG__text-center">
+    <div class="WG__rack">
+      <button class="WG__tile WG__tile--interactive">w<span class="WG__tile__points">4</span></button><button class="WG__tile WG__tile--interactive">o<span class="WG__tile__points">1</span></button><button class="WG__tile WG__tile--interactive WG__tile--selected">r<span class="WG__tile__points">1</span></button><button class="WG__tile WG__tile--interactive WG__tile--selected">d<span class="WG__tile__points">2</span></button><button class="WG__tile WG__tile--interactive">s<span class="WG__tile__points">1</span></button><button class="WG__tile WG__tile--interactive">e<span class="WG__tile__points">1</span></button>
+    </div>
+  </div>
+  <h3>Keys</h3>
+  <div class="WG__doc__demo WG__cluster WG__gap-1">
+    <button class="WG__key">Q</button><button class="WG__key WG__key--correct">W</button><button class="WG__key WG__key--present">E</button><button class="WG__key WG__key--absent">R</button><button class="WG__key" style="min-width:5rem">Enter</button>
+  </div>
+</section>
+
+<section class="WG__doc__section" id="forms">
+  <h2 class="WG__h2">Forms</h2>
+  <div class="WG__doc__demo WG__stack" style="max-width:26rem">
+    <div class="WG__field"><label class="WG__label" for="a">Your name</label><input class="WG__input" id="a" placeholder="Player one"><span class="WG__hint">Shown on the leaderboard.</span></div>
+    <div class="WG__field"><label class="WG__label" for="b">Word length</label><select class="WG__select" id="b"><option>5 letters</option><option>6 letters</option></select></div>
+    <div class="WG__field"><label class="WG__label" for="c">Guess</label><input class="WG__input WG__input--error" id="c" value="qzxv"><span class="WG__hint WG__text-danger">That word is not in the dictionary.</span></div>
+    <div class="WG__field"><label class="WG__label" for="d">Valid word</label><input class="WG__input WG__input--success" id="d" value="tiles"></div>
+    <div class="WG__field"><label class="WG__label" for="e">Notes</label><textarea class="WG__textarea" id="e" placeholder="Optional"></textarea></div>
+    <div class="WG__cluster"><input class="WG__input WG__input--letter" maxlength="1" value="a" aria-label="Letter 1"><input class="WG__input WG__input--letter" maxlength="1" aria-label="Letter 2"></div>
+    <label class="WG__check"><input type="checkbox" checked> Hard mode</label>
+    <div class="WG__cluster"><span class="WG__switch"><input type="checkbox" checked aria-label="Sound"><span class="WG__switch__track"></span></span> Sound effects</div>
+  </div>
+  <p class="WG__caption WG__mt-2">Sizes: <code class="WG__code">WG__input--sm | --lg</code>. Heights: <code class="WG__code">--WG__control-height-sm | md | lg</code>.</p>
+</section>
+
+<section class="WG__doc__section" id="feedback">
+  <h2 class="WG__h2">Badges, chips, alerts</h2>
+  <div class="WG__doc__demo WG__cluster">
+    <span class="WG__badge">Default</span><span class="WG__badge WG__badge--primary">New</span><span class="WG__badge WG__badge--success">Solved</span><span class="WG__badge WG__badge--warning">Streak 7</span><span class="WG__badge WG__badge--danger">Expired</span>
+    <span class="WG__chip WG__chip--active">Easy</span><span class="WG__chip">Medium</span><span class="WG__chip">Hard</span>
+  </div>
+  <div class="WG__stack WG__mt-4">
+    <div class="WG__alert"><div><span class="WG__alert__title">New daily puzzle</span>A fresh set of tiles is ready.</div></div>
+    <div class="WG__alert WG__alert--success"><div><span class="WG__alert__title">Nice one</span>You found all 12 words.</div></div>
+    <div class="WG__alert WG__alert--warning"><div><span class="WG__alert__title">Time is running out</span>Ten seconds left.</div></div>
+    <div class="WG__alert WG__alert--danger"><div><span class="WG__alert__title">Not a word</span>Try a different combination.</div></div>
+  </div>
+</section>
+
+<section class="WG__doc__section" id="surfaces">
+  <h2 class="WG__h2">Cards, progress, score</h2>
+  <div class="WG__grid">
+    <div class="WG__card"><h4 class="WG__card__title">Word Rack</h4><p class="WG__card__meta WG__text-muted">Build words from seven tiles.</p></div>
+    <div class="WG__card WG__card--raised"><h4 class="WG__card__title">Raised card</h4><p class="WG__card__meta WG__text-muted">Soft shadow, no border.</p></div>
+    <div class="WG__card WG__card--featured"><h4 class="WG__card__title">Daily challenge</h4><p class="WG__card__meta">Resets at midnight.</p></div>
+  </div>
+  <div class="WG__doc__demo WG__stack WG__mt-4">
+    <div class="WG__progress" style="--WG__value:70%"><div class="WG__progress__bar"></div></div>
+    <div class="WG__progress WG__progress--sunrise" style="--WG__value:35%"><div class="WG__progress__bar"></div></div>
+    <div class="WG__cluster"><span class="WG__timer">1:30</span><span class="WG__timer WG__timer--urgent">0:09</span>
+      <span class="WG__score"><span class="WG__score__value">128</span><span class="WG__score__label">Points</span></span>
+      <span class="WG__score"><span class="WG__score__value">7</span><span class="WG__score__label">Streak</span></span></div>
+  </div>
+</section>
+
+<section class="WG__doc__section" id="overlays">
+  <h2 class="WG__h2">Tabs, modal, toast</h2>
+  <div class="WG__tabs"><button class="WG__tabs__item WG__tabs__item--active">Daily</button><button class="WG__tabs__item">Practice</button><button class="WG__tabs__item">Stats</button></div>
+  <div class="WG__doc__demo WG__mt-4" style="background:var(--WG__color-surface-2)">
+    <div class="WG__modal">
+      <div class="WG__modal__header"><h4 class="WG__h4">Give up this round?</h4></div>
+      <div class="WG__modal__body WG__text-muted">Your streak will reset to zero.</div>
+      <div class="WG__modal__footer"><button class="WG__btn WG__btn--ghost">Keep playing</button><button class="WG__btn WG__btn--danger">Give up</button></div>
+    </div>
+  </div>
+  <div class="WG__mt-4"><span class="WG__toast">Word added. +6 points</span></div>
+</section>
+
+<section class="WG__doc__section" id="theme">
+  <h2 class="WG__h2">Dark theme</h2>
+  <p class="WG__text-muted">Add <code class="WG__code">WG__theme-dark</code> to any wrapper (or <code class="WG__code">&lt;body&gt;</code>). Semantic tokens remap, components follow.</p>
+  <div class="WG__doc__dark WG__theme-dark WG__stack">
+    <div class="WG__rack"><span class="WG__tile WG__tile--selected">p</span><span class="WG__tile WG__tile--correct">l</span><span class="WG__tile WG__tile--present">a</span><span class="WG__tile">y</span></div>
+    <div class="WG__cluster"><button class="WG__btn WG__btn--primary">Play</button><button class="WG__btn">Secondary</button><span class="WG__badge">Level 4</span></div>
+  </div>
+</section>
+
+</main>
+</div>
+</body>
+</html>

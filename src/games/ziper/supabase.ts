@@ -1,0 +1,115 @@
+import type { PresencePlayer, RemoteHandlers, SyncAdapter } from "./adapter";
+import { hasSupabaseConfig } from "./config";
+
+export async function connectRoom(
+  opts: {
+    code: string;
+    create: boolean;
+    puzzleDate: string;
+    name: string;
+  },
+  handlers: RemoteHandlers,
+): Promise<{ adapter: SyncAdapter; code: string }> {
+  if (!hasSupabaseConfig()) {
+    throw new Error("missingConfig");
+  }
+  const { createClient } = await import("@supabase/supabase-js");
+  const client = createClient(
+    import.meta.env.VITE_SUPABASE_URL,
+    import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+    { auth: { persistSession: false, autoRefreshToken: false } },
+  );
+
+  const code = opts.code.toUpperCase();
+  if (opts.create) {
+    const { error } = await client.from("rooms").insert({
+      code,
+      puzzle_date: opts.puzzleDate,
+      found_words: [],
+    });
+    if (error) throw new Error("roomError");
+  } else {
+    const { data, error } = await client.from("rooms").select("*").eq("code", code).maybeSingle();
+    if (error) throw new Error("roomError");
+    if (!data) throw new Error("roomNotFound");
+    if (Array.isArray(data.found_words)) {
+      handlers.onFound(data.found_words as string[]);
+    }
+  }
+
+  const playerId = sessionStorage.getItem("ziper-id") ?? crypto.randomUUID();
+  sessionStorage.setItem("ziper-id", playerId);
+
+  const channel = client.channel(`room:${code}`, {
+    config: { presence: { key: playerId }, broadcast: { self: false } },
+  });
+
+  channel.on(
+    "postgres_changes",
+    { event: "UPDATE", schema: "public", table: "rooms", filter: `code=eq.${code}` },
+    (payload) => {
+      const words = (payload.new as { found_words?: string[] }).found_words;
+      if (Array.isArray(words)) handlers.onFound(words);
+    },
+  );
+
+  channel.on("broadcast", { event: "draft" }, ({ payload }) => {
+    const letters = payload?.letters;
+    const from = payload?.from;
+    if (Array.isArray(letters) && typeof from === "string") handlers.onDraft(letters, from);
+  });
+
+  channel.on("presence", { event: "sync" }, () => {
+    const state = channel.presenceState() as Record<string, { name?: string }[]>;
+    const players: PresencePlayer[] = Object.entries(state).map(([id, metas]) => ({
+      id,
+      name: metas[0]?.name ?? "?",
+    }));
+    handlers.onPresence(players);
+  });
+
+  await new Promise<void>((resolve, reject) => {
+    channel.subscribe(async (status) => {
+      if (status === "SUBSCRIBED") {
+        await channel.track({ name: opts.name });
+        resolve();
+      } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+        reject(new Error("roomError"));
+      }
+    });
+  });
+
+  let draftTimer: number | undefined;
+  let pendingDraft: string[] = [];
+
+  const adapter: SyncAdapter = {
+    notifyFound(_word, all) {
+      void (async () => {
+        const { data } = await client.from("rooms").select("found_words").eq("code", code).maybeSingle();
+        const merged = [...new Set([...((data?.found_words as string[]) ?? []), ...all])];
+        await client
+          .from("rooms")
+          .update({ found_words: merged, updated_at: new Date().toISOString() })
+          .eq("code", code);
+      })();
+    },
+    notifyDraft(letters) {
+      pendingDraft = letters;
+      if (draftTimer) return;
+      draftTimer = window.setTimeout(() => {
+        draftTimer = undefined;
+        void channel.send({
+          type: "broadcast",
+          event: "draft",
+          payload: { letters: pendingDraft, from: opts.name },
+        });
+      }, 120);
+    },
+    disconnect() {
+      if (draftTimer) window.clearTimeout(draftTimer);
+      void client.removeChannel(channel);
+    },
+  };
+
+  return { adapter, code };
+}
