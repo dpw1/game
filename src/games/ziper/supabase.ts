@@ -1,4 +1,5 @@
 import type { PresencePlayer, RemoteHandlers, SyncAdapter } from "./adapter";
+import { isCoopIdentity } from "./coop-players";
 import { hasSupabaseConfig, supabaseAnonKey, supabaseUrl } from "./config";
 
 function roomFailure(error: { code?: string; message?: string } | null): Error {
@@ -75,6 +76,14 @@ export async function connectRoom(
     if (Array.isArray(letters) && typeof from === "string") handlers.onDraft(letters, from);
   });
 
+  channel.on("broadcast", { event: "celebrate" }, ({ payload }) => {
+    const player = payload?.player;
+    const points = payload?.points;
+    if (typeof player === "string" && isCoopIdentity(player)) {
+      handlers.onCelebrate(player, typeof points === "number" ? points : 0);
+    }
+  });
+
   channel.on("presence", { event: "sync" }, () => {
     const state = channel.presenceState() as Record<string, { name?: string }[]>;
     const players: PresencePlayer[] = Object.entries(state).map(([id, metas]) => ({
@@ -120,6 +129,13 @@ export async function connectRoom(
           payload: { letters: pendingDraft, from: opts.name },
         });
       }, 120);
+    },
+    notifyCelebrate(player, points) {
+      void channel.send({
+        type: "broadcast",
+        event: "celebrate",
+        payload: { player, points },
+      });
     },
     disconnect() {
       if (draftTimer) window.clearTimeout(draftTimer);

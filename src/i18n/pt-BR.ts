@@ -27,6 +27,7 @@ export const t = {
   joinRoomTab: "Entrar em sala",
   roomCode: "Código da sala",
   nickname: "Seu nome",
+  pickPlayer: "Quem é você?",
   rules: "Como jogar",
   rulesBody:
     "Alterne entre as duas fileiras para formar palavras de 3 a 10 letras. Toque em Zip ou aperte Enter para pontuar. O objetivo é chegar a 20 pontos — não precisa achar todas as palavras. A palavra secreta de 10 letras vale um bônus.",

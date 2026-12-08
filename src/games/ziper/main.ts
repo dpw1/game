@@ -2,6 +2,7 @@ import "../../styles/app.css";
 import { t } from "../../i18n/pt-BR";
 import { localAdapter, type PresencePlayer, type SyncAdapter } from "./adapter";
 import { hasSupabaseConfig, randomCode } from "./config";
+import { COOP_PLAYERS, isCoopIdentity, presenceName, type CoopIdentity } from "./coop-players";
 import { connectRoom } from "./supabase";
 import {
   GOAL,
@@ -14,8 +15,8 @@ import {
   lettersOf,
   nfc,
   saoPauloDate,
+  scoreWord,
   shuffle,
-  stars,
   tryZip,
   type Puzzle,
 } from "./engine";
@@ -23,6 +24,7 @@ import { getEntry, getHistory, saveProgress } from "./history";
 import { buildPuzzle } from "./puzzle-client";
 import { prefersReducedMotion, replayClass, snapshotTiles, shuffleFrom } from "../../ui/motion";
 import { burstConfetti } from "../../ui/confetti";
+import { playPlayerWin } from "../../ui/player-win";
 import { showToast } from "../../ui/toast";
 import { mountTutorial, resetTutorial, tutorialShellHtml } from "./tutorial";
 import { readRoute, writeRoute, type ZiperRoute } from "./route";
@@ -32,6 +34,28 @@ type Screen = "menu" | "play";
 const app = document.querySelector("#app")!;
 document.body.classList.add("WG__theme-dark");
 
+const PLAYER_KEY = "ziper-player";
+const WIN_ZIP_MIN_LEN = 5;
+
+function readStoredPlayer(): CoopIdentity {
+  try {
+    const saved = localStorage.getItem(PLAYER_KEY);
+    if (saved && isCoopIdentity(saved)) return saved;
+  } catch {
+    /* ignore */
+  }
+  return "diego";
+}
+
+function storePlayer(id: CoopIdentity) {
+  coopPlayer = id;
+  try {
+    localStorage.setItem(PLAYER_KEY, id);
+  } catch {
+    /* ignore */
+  }
+}
+
 let screen: Screen = "menu";
 let puzzle: Puzzle | null = null;
 let found = new Set<string>();
@@ -39,7 +63,9 @@ let draft: { letter: string; pool: 0 | 1; index: number }[] = [];
 let adapter: SyncAdapter = localAdapter();
 let overlay: "rules" | "win" | "history" | "stats" | "loading" | "coop" | null = null;
 let roomCode: string | null = null;
-let nick = "alô";
+/** Daily date key for co-op progress in local history when playDate is unset (arcade). */
+let roomPuzzleDate: string | null = null;
+let coopPlayer: CoopIdentity = readStoredPlayer();
 let coopTab: "join" | "create" = "join";
 let joinCodeDraft = "";
 let presence: PresencePlayer[] = [];
@@ -118,9 +144,14 @@ function scoreTotal(): number {
   return s;
 }
 
+function historyDateKey(): string | null {
+  return playDate ?? roomPuzzleDate;
+}
+
 function persist() {
-  if (!playDate || !puzzle) return;
-  saveProgress(playDate, [...found], scoreTotal(), puzzle.secret);
+  const date = historyDateKey();
+  if (!date || !puzzle) return;
+  saveProgress(date, [...found], scoreTotal(), puzzle.secret);
 }
 
 function paint(): Promise<void> {
@@ -226,17 +257,30 @@ function unifyFound(words: string[]) {
 function remoteHandlers() {
   return {
     onFound(words: string[]) {
+      const before = new Set(found);
       const { changed, extras } = unifyFound(words);
       if (changed) {
-        persist();
+        const added = [...found].filter((w) => !before.has(w));
+        if (roomCode && puzzle) {
+          for (const w of added) {
+            if (lettersOf(w).length < WIN_ZIP_MIN_LEN) {
+              showToast(t.wordAdded.replace("{n}", String(scoreWord(w, puzzle.secret))), "success");
+            }
+          }
+        }
+        checkWin();
         if (screen === "play") render();
       }
+      if (changed || extras.length) persist();
       if (extras.length) adapter.notifyFound("", [...found]);
     },
     onDraft(letters: string[], from: string) {
       partnerDraft = letters;
       partnerName = from;
       paintPartnerDraft();
+    },
+    onCelebrate(player: CoopIdentity, points: number) {
+      playPlayerWin(player, { points });
     },
     onPresence(players: PresencePlayer[]) {
       const prevIds = new Set(presence.map((p) => p.id));
@@ -272,10 +316,15 @@ function dropRoom() {
   adapter.disconnect();
   adapter = localAdapter();
   roomCode = null;
+  roomPuzzleDate = null;
   app.querySelector("[data-partner-draft]")?.remove();
   presence = [];
   partnerDraft = [];
   partnerName = "";
+}
+
+function ghostEmptyTile() {
+  return `<span class="WG__tile WG__tile--empty ziper__ghost-tile">·</span>`;
 }
 
 function partnerDraftMarkup() {
@@ -286,12 +335,10 @@ function partnerDraftMarkup() {
           const pop = i === partnerDraft.length - 1 ? " motion-pop" : "";
           return `<span class="WG__tile WG__tile--interactive motion-press ziper__ghost-tile${pop}">${escapeHtml(ch)}</span>`;
         })
-        .join("")
-    : Array.from(
-        { length: MIN_LEN },
-        () => `<span class="WG__tile WG__tile--empty ziper__ghost-tile">·</span>`,
-      ).join("");
-  const label = active ? escapeHtml(partnerName || t.partner) : t.partner;
+        .join("") + Array.from({ length: minWordPadCount(partnerDraft.length) }, ghostEmptyTile).join("")
+    : Array.from({ length: MIN_LEN }, ghostEmptyTile).join("");
+  const who = partnerName || otherPlayerName() || t.partner;
+  const label = escapeHtml(who);
   return `<p class="ziper__partner-draft__label${active ? "" : " is-idle"}">${label}</p>
     <div class="ziper__partner-draft__row">${tiles}</div>`;
 }
@@ -302,22 +349,38 @@ function paintPartnerDraft() {
   el.innerHTML = partnerDraftMarkup();
 }
 
-function playerCountLabel() {
-  const n = roomCode ? Math.max(presence.length, 1) : 1;
-  return n === 1 ? t.playerOne : t.playerMany.replace("{n}", String(n));
+function otherPlayerName(): string {
+  const myId = sessionStorage.getItem("ziper-id");
+  const other = presence.find((p) => p.id !== myId);
+  return other?.name ?? "";
 }
 
 function paintPresence() {
   const names = app.querySelector("[data-presence]");
   if (names) names.textContent = presence.map((p) => p.name).join(" · ") || "—";
-  const count = app.querySelector("[data-presence-count]");
-  if (count) count.textContent = playerCountLabel();
+  paintPartnerDraft();
 }
 
 function foundStripHtml() {
-  const words = [...found].reverse();
-  const chips = words.length
-    ? `<ul class="ziper__found-list">${words.map((w) => `<li>${escapeHtml(w)}</li>`).join("")}</ul>`
+  const byLength = new Map<number, string[]>();
+  for (const w of found) {
+    const len = lettersOf(w).length;
+    const row = byLength.get(len) ?? [];
+    row.push(w);
+    byLength.set(len, row);
+  }
+  const lengths = [...byLength.keys()].sort((a, b) => b - a);
+  const chips = lengths.length
+    ? lengths
+        .map((len) => {
+          const title = len === MAX_LEN ? t.secretWord : t.wordsByLength.replace("{n}", String(len));
+          const words = byLength.get(len)!.sort((a, b) => a.localeCompare(b, "pt-BR"));
+          return `<section class="ziper__found-group">
+        <h4 class="ziper__found-group-title">${escapeHtml(title)}</h4>
+        <ul class="ziper__found-list">${words.map((w) => `<li>${escapeHtml(w)}</li>`).join("")}</ul>
+      </section>`;
+        })
+        .join("")
     : `<p class="ziper__found-empty">${t.foundEmpty}</p>`;
   const stats = puzzle ? buildWordStats(puzzle.legal, found, puzzle.legalSet) : { zipped: found.size, total: 0 };
   return `<section class="ziper__found" aria-label="${t.foundTitle}">
@@ -330,12 +393,13 @@ function foundStripHtml() {
 }
 
 async function createCoop() {
-  const name = nick.trim() || t.you;
+  const name = presenceName(coopPlayer);
   if (!hasSupabaseConfig()) {
     showToast(t.missingConfig, "danger");
     return;
   }
   const date = playDate ?? saoPauloDate();
+  roomPuzzleDate = date;
   overlay = "loading";
   render();
   try {
@@ -346,10 +410,13 @@ async function createCoop() {
     );
     adapter = joined.adapter;
     roomCode = joined.code;
+    roomPuzzleDate = joined.puzzleDate;
+    persist();
     coopTab = "create";
     overlay = "coop";
     render();
   } catch (err) {
+    roomPuzzleDate = null;
     overlay = "coop";
     render();
     showToast(coopError((err as Error).message), "danger");
@@ -357,21 +424,23 @@ async function createCoop() {
 }
 
 async function joinCoop(codeRaw: string) {
-  const name = nick.trim() || t.you;
+  const name = presenceName(coopPlayer);
   const code = codeRaw.trim().toUpperCase();
   if (!code) return;
   if (!hasSupabaseConfig()) {
     showToast(t.missingConfig, "danger");
     return;
   }
+  const date = playDate ?? saoPauloDate();
+  roomPuzzleDate = date;
   overlay = "loading";
   render();
   try {
     adapter.disconnect();
-    const date = playDate ?? saoPauloDate();
     const joined = await connectRoom({ code, create: false, puzzleDate: date, name }, remoteHandlers());
     adapter = joined.adapter;
     roomCode = joined.code;
+    roomPuzzleDate = joined.puzzleDate;
     joinCodeDraft = "";
     const roomDate = joined.puzzleDate;
     const sameBoard = Boolean(roomDate) && playDate === roomDate;
@@ -386,6 +455,7 @@ async function joinCoop(codeRaw: string) {
     render();
     showToast(t.youJoined, "success");
   } catch (err) {
+    roomPuzzleDate = null;
     overlay = "coop";
     coopTab = "join";
     render();
@@ -432,8 +502,13 @@ function coopModal() {
           <button type="button" class="WG__btn WG__btn--ghost WG__btn--icon WG__btn--sm motion-press" data-act="close-overlay" aria-label="${t.close}">${iconModalClose()}</button>
         </div>
         <div class="WG__modal__body">
-          <label class="WG__text-muted">${t.nickname}</label>
-          <input class="WG__input" data-nick maxlength="24" value="${escapeHtml(nick)}" autocomplete="nickname" />
+          <label class="WG__text-muted">${t.pickPlayer}</label>
+          <select class="WG__select" data-player>
+            ${COOP_PLAYERS.map(
+              (p) =>
+                `<option value="${p.id}"${p.id === coopPlayer ? " selected" : ""}>${escapeHtml(p.label)}</option>`,
+            ).join("")}
+          </select>
           <div class="WG__tabs ziper__invite-tabs" role="tablist">
             <button type="button" role="tab" class="WG__tabs__item${joinOn ? " WG__tabs__item--active" : ""}" data-act="coop-tab-join" aria-selected="${joinOn}">${t.joinRoomTab}</button>
             <button type="button" role="tab" class="WG__tabs__item${!joinOn ? " WG__tabs__item--active" : ""}" data-act="coop-tab-create" aria-selected="${!joinOn}">${t.inviteLove}</button>
@@ -462,9 +537,10 @@ function paintCoopTabs() {
 }
 
 function bindCoop() {
-  const nickEl = app.querySelector<HTMLInputElement>("[data-nick]");
-  nickEl?.addEventListener("input", () => {
-    nick = nickEl.value;
+  const playerEl = app.querySelector<HTMLSelectElement>("[data-player]");
+  playerEl?.addEventListener("change", () => {
+    const next = playerEl.value;
+    if (isCoopIdentity(next)) storePlayer(next);
   });
   const codeEl = app.querySelector<HTMLInputElement>("[data-join-code]");
   codeEl?.addEventListener("input", () => {
@@ -523,9 +599,12 @@ function refreshPoolChrome() {
   });
 }
 
+function minWordPadCount(len: number) {
+  return len >= MIN_LEN ? 0 : MIN_LEN - len;
+}
+
 function emptyCount() {
-  const slots = Math.min(MAX_LEN, Math.max(MIN_LEN, draft.length + (draft.length < MAX_LEN ? 1 : 0)));
-  return Math.max(0, slots - draft.length);
+  return minWordPadCount(draft.length);
 }
 
 function draftMarkup(popLast: boolean) {
@@ -661,7 +740,13 @@ function zip() {
   adapter.notifyDraft([]);
   adapter.notifyFound(result.word, [...found]);
   persist();
-  showToast(t.wordAdded.replace("{n}", String(result.points)), "success");
+  const zippedLen = lettersOf(result.word).length;
+  if (zippedLen >= WIN_ZIP_MIN_LEN) {
+    playPlayerWin(coopPlayer, { points: result.points });
+    if (roomCode) adapter.notifyCelebrate(coopPlayer, result.points);
+  } else {
+    showToast(t.wordAdded.replace("{n}", String(result.points)), "success");
+  }
   checkWin();
   render();
   app.querySelector(".WG__score__value")?.classList.add("motion-bump");
@@ -884,10 +969,6 @@ function renderPlay() {
   const board = puzzle;
   const total = scoreTotal();
   const pct = Math.min(100, (total / GOAL) * 100);
-  const starCount = stars(
-    total,
-    found.has(board.secret) || [...found].some((w) => fold(w) === fold(board.secret)),
-  );
   const locked = disabledPool();
   const wordStats = buildWordStats(board.legal, found, board.legalSet);
   const rackMotion = staggerRacks ? " motion-stagger" : "";
@@ -898,7 +979,6 @@ function renderPlay() {
         <button type="button" class="WG__btn WG__btn--ghost WG__btn--sm motion-press" data-act="leave">${t.menu}</button>
         <h1 class="WG__h3 WG__text-gradient">${t.ziperName}</h1>
         <div class="ziper__bar-end">
-          <span class="WG__badge" data-presence-count>${playerCountLabel()}</span>
           <button type="button" class="WG__btn WG__btn--soft WG__btn--sm motion-press" data-act="invite">${t.inviteLove}</button>
         </div>
       </div>
@@ -906,7 +986,6 @@ function renderPlay() {
         <div class="WG__cluster" style="justify-content:center">
           <span class="WG__score"><span class="WG__score__value">${total}</span><span class="WG__score__label">${t.score}</span></span>
           <span class="WG__score"><span class="WG__score__value">${GOAL}</span><span class="WG__score__label">${t.goal}</span></span>
-          <span class="WG__badge WG__badge--warning">${starCount} ${t.stars}</span>
         </div>
         <div class="WG__progress WG__mt-4" style="--WG__value:${pct}%"><div class="WG__progress__bar"></div></div>
         <div class="ziper__draft">${draftMarkup(false)}</div>

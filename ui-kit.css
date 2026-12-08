@@ -180,6 +180,7 @@
 .WG__modal__footer{display:flex;justify-content:flex-end;gap:var(--WG__space-2);padding:var(--WG__space-4) var(--WG__space-5);background:var(--WG__color-surface-2)}
 .WG__toast{display:inline-flex;align-items:center;gap:var(--WG__space-3);padding:var(--WG__space-3) var(--WG__space-4);border-radius:var(--WG__radius-pill);background:var(--WG__ink-900);color:#fff;box-shadow:var(--WG__shadow-lg);font-size:var(--WG__font-size-sm);font-weight:var(--WG__font-weight-semibold);opacity:0;translate:0 1.25rem;scale:.82}
 .WG__toast.is-in{animation:WG__toast-in .45s cubic-bezier(.22,1,.36,1) both}
+.WG__toast.is-held{opacity:1;translate:0 0;scale:1}
 .WG__toast--success{background:var(--WG__green-500);color:var(--WG__ink-900)}
 .WG__toast--danger.is-in{animation:WG__toast-in .45s cubic-bezier(.22,1,.36,1) both,WG__shake .45s ease .2s}
 .WG__toast.is-out{animation:WG__toast-out .28s ease forwards}

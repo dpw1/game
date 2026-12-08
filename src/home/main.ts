@@ -15,7 +15,7 @@ document.querySelector("#app")!.innerHTML = `
         <h2 class="WG__card__title">${t.ziperName}</h2>
         <p class="WG__card__meta">${t.ziperBlurb}</p>
         <div class="WG__card__preview" data-ziper-preview aria-hidden="true"></div>
-        <p class="WG__mt-3"><span class="WG__btn WG__btn--sunrise WG__btn--sm">${t.play}</span></p>
+        <p class="home__play WG__mt-3"><span class="WG__btn WG__btn--sunrise WG__btn--sm">${t.play}</span></p>
       </a>
       <div class="WG__card home__game motion-press">
         <h2 class="WG__card__title">${t.moreSoon}</h2>

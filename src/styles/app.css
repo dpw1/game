@@ -295,6 +295,15 @@
   text-transform: uppercase;
   color: var(--WG__color-muted);
 }
+.ziper__found-group:not(:first-child) {
+  margin-top: var(--WG__space-4);
+}
+.ziper__found-group-title {
+  margin: 0 0 var(--WG__space-2);
+  font: var(--WG__font-weight-semibold) var(--WG__font-size-xs) var(--WG__font-body);
+  text-align: center;
+  color: var(--WG__color-muted);
+}
 .ziper__found-list {
   margin: 0;
   padding: 0;
@@ -482,6 +491,40 @@
   height: 0.7rem;
   border-radius: 2px;
 }
+.ziper__player-win {
+  position: fixed;
+  left: 50%;
+  bottom: 0;
+  z-index: 45;
+  width: min(10.75rem, max(6rem, calc(72vw - 100px)));
+  pointer-events: none;
+  transform: translateX(-50%);
+  animation: ziper-player-win 1.7s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.ziper__player-win img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--WG__radius-lg);
+  box-shadow: var(--WG__shadow-lg);
+}
+@keyframes ziper-player-win {
+  0% {
+    transform: translate(-50%, 110%);
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  78% {
+    transform: translate(-50%, -28%);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-50%, -36%);
+    opacity: 0;
+  }
+}
 .latin-probe {
   position: absolute;
   width: 1px;
@@ -497,12 +540,17 @@
     gap: var(--WG__space-2);
   }
   .ziper__pool .WG__rack {
-    width: calc(var(--WG__tile-size-md) * 2 + var(--WG__tile-gap));
+    width: calc(var(--WG__tile-size-md) * 2 + var(--WG__tile-gap) + 15px);
     padding: var(--WG__space-2);
     gap: 0.35rem;
   }
-  .home__game .WG__btn {
-    padding: 0 var(--WG__space-3);
+  .home__games {
+    grid-template-columns: 1fr;
+  }
+  .home__play .WG__btn {
+    display: flex;
+    width: 100%;
+    justify-content: center;
   }
 }
 @media (min-width: 40rem) {
