@@ -22,12 +22,15 @@ Human-facing quick start: [README.md](README.md).
 
 | Path | Role |
 |------|------|
-| [index.html](index.html) + [src/home/main.ts](src/home/main.ts) | Homepage; game grid (2 columns on mobile). `#toast-root` on both home and Zíper. |
+| [index.html](index.html) + [src/home/main.ts](src/home/main.ts) | Homepage; game grid **one column on mobile** (≤28rem), two columns from ~40rem. `#toast-root` on both home and Zíper. |
 | [jogos/ziper/index.html](jogos/ziper/index.html) + [src/games/ziper/main.ts](src/games/ziper/main.ts) | Zíper lobby, play, modals, calendar, hash routing boot, partial DOM updates for motion. |
 | [src/games/ziper/route.ts](src/games/ziper/route.ts) | Parse/write play deep-links in `location.hash` (daily date, arcade, menu). |
 | [src/games/ziper/config.ts](src/games/ziper/config.ts) | `VITE_SUPABASE_*` helpers, `randomCode()` for room codes. |
-| [src/games/ziper/supabase.ts](src/games/ziper/supabase.ts) | Supabase `rooms` CRUD + Realtime channel (presence, draft broadcast, `found_words` sync). |
-| [src/games/ziper/adapter.ts](src/games/ziper/adapter.ts) | `SyncAdapter` interface; `localAdapter()` no-op when solo. |
+| [src/games/ziper/supabase.ts](src/games/ziper/supabase.ts) | Supabase `rooms` CRUD + Realtime (presence, draft + **celebrate** broadcast, `found_words` sync). |
+| [src/games/ziper/adapter.ts](src/games/ziper/adapter.ts) | `SyncAdapter`: `notifyFound`, `notifyDraft`, `notifyCelebrate`, `disconnect`; `localAdapter()` when solo. |
+| [src/games/ziper/coop-players.ts](src/games/ziper/coop-players.ts) | Co-op identities **diego** / **anne** (UI: nenê, mozin); Vite-imported win image URLs. |
+| [src/ui/player-win.ts](src/ui/player-win.ts) | Bottom “bubble” win image (~1.7s) when a 5+ letter word is zipped (or partner celebrates). |
+| [win-images/](win-images/) + [public/win-images/](public/win-images/) | Per-player win assets (`diego-win.jpg`, `anne-win.webp`; `.gif` ok if imported in `coop-players.ts`). |
 | [src/games/ziper/tutorial.ts](src/games/ziper/tutorial.ts) | Interactive **Como jogar** carousel (fixed CASA demo). |
 | [src/home/ziper-preview.ts](src/home/ziper-preview.ts) | Homepage card mini-board autoplay loop. |
 | [supabase/rooms.sql](supabase/rooms.sql) | `rooms` table, RLS policy, **GRANT**s for `anon` / `authenticated` (required for create/join). |
@@ -38,8 +41,8 @@ Human-facing quick start: [README.md](README.md).
 | [src/ui/motion.ts](src/ui/motion.ts) | `replayClass`, `shuffleFrom` (Motion springs), `snapshotTiles`. |
 | [src/ui/kit-demo.ts](src/ui/kit-demo.ts) | Interactive demos on [ui-kit.html](ui-kit.html). |
 | [ui-kit.css](ui-kit.css) + [ui-kit.html](ui-kit.html) | **Design + motion** reference (tokens, WG components, `motion-*`, toast keyframes). |
-| [public/data/pt-BR/words.json](public/data/pt-BR/words.json) | Shipped dictionary (~14.5k words after ICF filter). **Do not load `samples/pt-br-master` in the browser.** |
-| [public/data/pt-BR/secrets.json](public/data/pt-BR/secrets.json) | ~20k ten-letter secrets for daily/arcade board pick. |
+| [public/data/pt-BR/words.json](public/data/pt-BR/words.json) | Shipped dictionary (size set by `ICF_MAX` in build script; see below). **Do not load `samples/pt-br-master` in the browser.** |
+| [public/data/pt-BR/secrets.json](public/data/pt-BR/secrets.json) | Ten-letter secrets passing the same ICF bands. |
 | [samples/design-guide.html](samples/design-guide.html) | Historical WG sample; prefer **ui-kit** for new work. |
 | [samples/detect-words.html](samples/detect-words.html) | Reference for stats list UX (N/M zipped, per-length remaining). |
 
@@ -103,15 +106,17 @@ Defined in [src/games/ziper/engine.ts](src/games/ziper/engine.ts):
 
 **Command:** `npm run build-dictionary` or `python scripts/build_dictionary.py`
 
-**Inputs (local only):** `samples/pt-br-master/lexico`, `icf`, `listas/negativas`.
+**Inputs (local only):** `samples/pt-br-master/lexico`, `icf`, `listas/negativas`, `listas/nomes` (given names to exclude).
 
 **Outputs:** `words.json` (3–10 letters), `secrets.json` (exactly 10 graphemes). No per-secret `can_spell` at build time.
 
 **Ship rule:** Only `public/data/pt-BR/*.json` in the site. Commit regenerated JSON when the script or corpus changes.
 
-**ICF filter (everyday words only):** Inverse Corpus Frequency from `samples/pt-br-master/icf`. **Lower ICF = more common** (`de` ≈ 3.02). A word **must** have an ICF score (no lexico-only leftovers). Max ICF by length: 3–4 ≤ 16, 5–6 ≤ 15, 7–8 ≤ 14, 9 ≤ 13, 10 (secrets) ≤ 12. Also drop `listas/negativas`.
+**ICF filter (everyday words only):** Inverse Corpus Frequency from `samples/pt-br-master/icf`. **Lower ICF = more common** (`de` ≈ 3.02). A word **must** have an ICF score. Also drop `listas/negativas` and confident given names in `listas/nomes` (skip homographs like `clara`, `marina`).
 
-**Sanity:** script prints `lama: True`; ~**14.5k** words, ~**500** secrets, ~**0.15 MB** `words.json`.
+**Tuning knob** in [scripts/build_dictionary.py](scripts/build_dictionary.py): `ICF_MAX` (default **14.0**). **Smaller → stricter / simpler vocabulary.** Length bands are offsets from that value (3–4 = `ICF_MAX`, …, 10 = `ICF_MAX - 3`). Re-run `npm run build-dictionary` and commit `public/data/pt-BR/*` after changes.
+
+**Sanity:** script prints `lama: True`, word/secret counts, and `ICF_MAX`. Regenerated sizes depend on the knob (e.g. **~6.8k** words at `ICF_MAX = 14` at time of writing — not the old ~14.5k corpus).
 
 ---
 
@@ -122,19 +127,19 @@ Defined in [src/games/ziper/engine.ts](src/games/ziper/engine.ts):
 - WG tokens and components (BEM `WG__*`).
 - Motion tokens: `--WG__motion-fast|med|slow`, `--WG__motion-ease`.
 - CSS classes: `motion-press`, `motion-pop`, `motion-tap`, `motion-bump`, `motion-shake`, `motion-enter`, `motion-stagger`, `motion-modal-in`, `motion-overlay-in`, `motion-float`, `motion-shuffle-tile`.
-- Toasts: `WG__toast` + `is-in` (slide up) then `is-out` (slide down); host `WG__toast-host` / `#toast-root`. Stagger uses CSS `translate`/`opacity`, **not** `transform`, so shuffle FLIP can own `transform`.
+- Toasts: `WG__toast` + `is-in` → `is-held` (visible resting state) → `is-out` (slide down, **never snap off**). Implementation: [src/ui/toast.ts](src/ui/toast.ts) queues replacements so the previous toast exits before the next shows. Success visible duration **1700ms** before out. Host: `WG__toast-host` / `#toast-root`. Stagger uses CSS `translate`/`opacity`, **not** `transform`, so shuffle FLIP can own `transform`.
 - **Do not** use global `*{ animation: none }` or blanket `animation:none` on all `motion-*` in `prefers-reduced-motion` — that made Chrome/Edge look like an old build while Cursor’s browser still animated. Shuffle FLIP uses inline `transition` + always runs; reduced OS motion only shortens duration. Dev server: `127.0.0.1:5173` (`strictPort`); kill stray `vite` on 5174+.
 
 **In Zíper:**
 
 - **Tile pick:** append draft tile with `motion-pop`; source tile `motion-tap` — **no full re-render** (`clickTile` patches DOM).
 - **Embaralhar:** reorder rack DOM by `poolAIds` / `poolBIds`; `shuffleFrom` CSS FLIP (invert `transform`, then `motion-shuffle-tile` transition). `motion-stagger` is first-paint only, not shuffle. Reduced motion → `motion-tap`.
-- **Zip:** toast slide; fail also `motion-shake` on draft; score `motion-bump`, progress badge `motion-pop`.
+- **Zip:** success toast for every valid word; fail `motion-shake` on draft; score `motion-bump` on `.WG__score__value`; **5+ letters** → [`playPlayerWin()`](src/ui/player-win.ts) + co-op `celebrate` broadcast.
 - **Win:** [`burstConfetti()`](src/ui/confetti.ts) + win modal.
 - **Modals:** `motion-modal-in` + overlay `motion-overlay-in`.
 - **Play actions:** inline SVG icons on Limpar / Embaralhar (`WG__btn__icon`).
 - **Como jogar:** interactive carousel tutorial ([tutorial.ts](src/games/ziper/tutorial.ts)) with fixed pools `c l s r m` / `a o e i u`, target word **casa**. Does not touch the daily puzzle.
-- **Homepage:** looping mini-board preview under the Zíper card meta ([ziper-preview.ts](src/home/ziper-preview.ts)); `pointer-events: none`.
+- **Homepage:** looping mini-board preview under the Zíper card meta ([ziper-preview.ts](src/home/ziper-preview.ts)); `pointer-events: none`. Zíper card **Jogar** is full width on mobile.
 
 **Rack layout** ([src/styles/app.css](src/styles/app.css)):
 
@@ -167,13 +172,14 @@ Today also gets `lobby__day--today` (outline). Legend strings: `calOpen`, `calSt
 
 **Play screen:**
 
-- Score, animated goal bar, stars.
-- **Menu** (voltar ao lobby) clears the room adapter and resets the URL hash to lobby (no `#`).
-- **Convidar amorzinho** (`data-act="invite"`) — co-op modal only from play (not lobby). Default nickname **`alô`** (`let nick = "alô"` in main); label **Seu nome**.
-- Badge **`{z}/{total} palavras zipadas`** → opens stats (`data-act="stats"`).
-- **Zipadas** — list of found words under the action row ([`foundStripHtml`](src/games/ziper/main.ts)); updates on each successful Zip.
-- **Draft row** — dotted empty slots match pool tile size (`ziper__board` / `--WG__tile-size-md`). Click the **last** placed letter to undo (`draft-undo`). **Limpar** and **Zip** disabled when draft is empty. Pool tiles do not use `WG__tile--selected` (selection is draft-only).
-- **Embaralhar** reorders racks without re-running first-paint `motion-stagger` on pools.
+- **Goal HUD** (`.ziper__goal`): unified score + meta + progress bar; fill **glows and sheens** more as score approaches `GOAL` (`--ziper-goal` 0–1). Stars badge removed from play UI (`stars()` still used in [history.ts](src/games/ziper/history.ts)).
+- **Menu** clears the room adapter and resets hash to lobby (no `#`).
+- **Convidar** (`data-act="invite"`) — co-op modal from play only (not lobby).
+- **Zipadas** panel ([`foundStripHtml`](src/games/ziper/main.ts)): **`x / y`** count (top right) opens stats modal; found words grouped **only for lengths actually zipped**, longest sections first (`3 letras` … `Especial (10 letras)`), words alphabetical within a group.
+- **Draft row** — empty slots only pad up to **`MIN_LEN` (3)** while building a word (no trailing slot after 3+ letters). Click **last** draft tile to undo. **Limpar** / **Zip** disabled when draft empty. Pool selection is draft-only (no `WG__tile--selected` on racks).
+- **Co-op partner draft** (only when `roomCode` set): ghost `WG__tile` row under your draft; label shows **other player’s presence name** (not generic “Parceiro”).
+- **Bar:** title **Zíper** centered via 3-column `ziper__bar` grid.
+- **Embaralhar** reorders racks without re-running first-paint `motion-stagger`. Mobile pools ~**15px** wider rack width.
 - Keyboard: Esc clear, Backspace, Space shuffle, Enter zip.
 
 **Stats modal:**
@@ -181,7 +187,7 @@ Today also gets `lobby__day--today` (outline). Legend strings: `calOpen`, `calSt
 - Progress header; sections by length + **Especial (10 letras)**.
 - Lists **found** (strikethrough); **remaining** counts only unless **Mostrar palavras** / **Ocultar palavras** (`revealWords` debug flag).
 
-**Persistence:** `saveProgress` when `playDate` is set (daily). Arcade does not write history.
+**Persistence:** `saveProgress` when `playDate` is set (solo daily). Arcade solo does not write history. In a room, `persist()` uses `playDate ?? roomPuzzleDate` so co-op progress lands in the same `ziper-history-v1` bucket as the room’s puzzle date.
 
 ---
 
@@ -211,7 +217,14 @@ Invalid or **future** daily dates (São Paulo “today”) show toast `futureDay
 
 ## Co-op (Supabase)
 
-Solo **Jogo do dia** and **Um jogador** do not call Supabase unless the user opens **Convidar amorzinho** and creates/joins a room.
+Solo **Jogo do dia** and **Um jogador** do not call Supabase unless the user opens **Convidar** and creates/joins a room.
+
+### Co-op UI ([`coopModal`](src/games/ziper/main.ts))
+
+- Header **Convidar** + **X** close (no footer back button). Fixed-height body; tab switches patch **pane only** (no modal re-enter animation).
+- **Quem é você?** — `<select>` only: **nenê (diego)** / **mozin (anne)**. Stored in `localStorage` key `ziper-player` (`CoopIdentity`).
+- Tabs: **Entrar em sala** | **Convidar** (`WG__tabs`). Join: room code + **Entrar na sala**. Create: **Criar sala** then share code; **Sair da sala** / copy code while connected.
+- **Join** closes modal, merges room `found_words` with local progress, may `beginPuzzle` if room `puzzle_date` ≠ current board; toast **Você entrou no jogo**. Host gets **{name} entrou no jogo** on presence join and modal auto-closes.
 
 ### Environment
 
@@ -252,11 +265,18 @@ Needed for live `found_words` updates, presence, and draft broadcast. Subscribe 
 
 ### Runtime behavior
 
-- **Create room:** `randomCode()` (6 chars), insert row with `puzzle_date` = current `playDate` or São Paulo today; arcade uses today’s date for the row.
-- **Join:** load `found_words` into local `found` set; same Realtime channel `room:${code}`.
-- **Player id:** `sessionStorage` key `ziper-id` (presence key).
-- **Sync:** `notifyFound` merges into DB; `postgres_changes` on UPDATE refreshes partner; `notifyDraft` throttled broadcast (~120 ms) shows partner’s draft under the board.
-- **Leave room / Menu:** `adapter.disconnect()`; room code cleared.
+- **Create room:** `randomCode()` (6 chars); insert with `puzzle_date` = `playDate` ?? São Paulo today; seeds `found_words` from local `found` when creating.
+- **Join:** load room row; merge local + remote `found_words` (union), write merged list back via `notifyFound`; align board to room `puzzle_date` when needed.
+- **Player id:** `sessionStorage` `ziper-id` (presence key); display name from [`presenceName`](src/games/ziper/coop-players.ts).
+- **Sync:** `notifyFound` merges into DB; `postgres_changes` updates partner `found` + **toast** per new word; `notifyDraft` ~120 ms broadcast; **`celebrate`** broadcast on 5+ letter zip (partner shows win image; zipper already saw image locally).
+- **Local history in co-op:** `persist()` uses `playDate ?? roomPuzzleDate` so daily cache (`ziper-history-v1`) updates whenever `found` changes from zip or Realtime (not only solo daily).
+- **Leave room / Menu:** `dropRoom()` → `adapter.disconnect()`, clear `roomCode` / `roomPuzzleDate`, remove partner-draft DOM.
+
+### Win celebrations (5+ letter zips only)
+
+- Constant `WIN_ZIP_MIN_LEN = 5` in [main.ts](src/games/ziper/main.ts).
+- Images **must** be Vite-imported in [coop-players.ts](src/games/ziper/coop-players.ts) (do not rely on `../../win-images/` URL from the page path — breaks under `jogos/ziper/`).
+- Success **Zip!** toast always runs on valid zip; win image is additive for 5+ letters (not gated on `prefers-reduced-motion` for toast).
 
 ### User-visible errors ([main.ts](src/games/ziper/main.ts) `coopError`)
 
@@ -290,12 +310,12 @@ npm run preview-daily      # CLI daily puzzle preview
 3. **Deep link / refresh:** start a daily game → URL shows `#/DD-MM-YYYY` → hard refresh stays on the board; **Menu** clears hash; browser **Back** returns to lobby.
 4. Arcade → `#/arcade`; refresh stays in arcade mode.
 5. Zip `mae`/`casa` when legal → canonical spelling in stats; toast success.
-6. Badge + stats modal; **Mostrar palavras** reveals remaining (debug); **Zipadas** list under actions.
+6. Zipadas **x / y** opens stats; **Mostrar palavras** reveals remaining (debug); grouped Zipadas under actions.
 7. **Embaralhar** — tiles move/wiggle; pick letter — pop + tap; undo last draft by tapping last draft tile.
 8. **Jogos anteriores** — blue/yellow/green/gray days; past unplayed days open.
 9. Same daily board for same São Paulo date.
 10. `/ui-kit.html` — demo toast / shuffle match product motion.
-11. **Co-op** (two browsers, `.env` + `rooms.sql` + Realtime): **Convidar amorzinho** → **Criar sala** shows code; partner **Entrar**; found words sync; optional draft line for partner.
+11. **Co-op** (two browsers, `.env` + `rooms.sql` + Realtime): **Convidar** → create/join; found words union sync + local history; partner ghost draft; 5+ letter zip → toast + win image on both clients.
 
 ---
 
@@ -333,6 +353,8 @@ npm run preview-daily      # CLI daily puzzle preview
 10. **Do not** commit `.env` (secrets); use `.env.example` + GitHub Actions secrets for Pages.
 11. **Refresh on play** requires hash routing (or another static-hosting strategy) — in-memory `screen` alone always resets to lobby.
 12. **Do not edit** `.cursor/plans/` unless the user asks.
+13. **Toast exit:** keep `is-held` between `is-in` and `is-out`; never `replaceChildren` without `exitToast` ([toast.ts](src/ui/toast.ts)).
+14. **Co-op win images:** import assets in `coop-players.ts`; copy sources to `win-images/` and `public/win-images/` for Pages.
 
 ---
 
@@ -395,6 +417,10 @@ flowchart TB
 | New game | `jogos/<name>/`, Vite input, [home/main.ts](src/home/main.ts) |
 | Play URL / refresh | [route.ts](src/games/ziper/route.ts), `boot()` / `applyRoute` in [main.ts](src/games/ziper/main.ts) |
 | Co-op / Supabase | [supabase/rooms.sql](supabase/rooms.sql), [supabase.ts](src/games/ziper/supabase.ts), [config.ts](src/games/ziper/config.ts), env + Pages secrets |
-| Co-op copy / toasts | [pt-BR.ts](src/i18n/pt-BR.ts) `roomTableMissing`, `roomPermissionMissing`, `missingConfig`, … |
+| Co-op UI / players | [main.ts](src/games/ziper/main.ts) `coopModal`, `paintCoopTabs`, [coop-players.ts](src/games/ziper/coop-players.ts) |
+| Win image / celebrate | [player-win.ts](src/ui/player-win.ts), `notifyCelebrate`, `WIN_ZIP_MIN_LEN` in [main.ts](src/games/ziper/main.ts) |
+| Goal HUD | [main.ts](src/games/ziper/main.ts) `ziper__goal`, [app.css](src/styles/app.css) |
+| Dictionary difficulty | `ICF_MAX` in [build_dictionary.py](scripts/build_dictionary.py) |
+| Co-op copy / toasts | [pt-BR.ts](src/i18n/pt-BR.ts) `pickPlayer`, `partnerJoined`, `youJoined`, room errors, … |
 
 When in doubt: minimal diffs, WG / ui-kit class names, `pt-BR` copy, `npx tsc --noEmit` after TS edits.

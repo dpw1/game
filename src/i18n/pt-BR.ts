@@ -28,6 +28,7 @@ export const t = {
   roomCode: "Código da sala",
   nickname: "Seu nome",
   pickPlayer: "Quem é você?",
+  profile: "Perfil",
   rules: "Como jogar",
   rulesBody:
     "Alterne entre as duas fileiras para formar palavras de 3 a 10 letras. Toque em Zip ou aperte Enter para pontuar. O objetivo é chegar a 20 pontos — não precisa achar todas as palavras. A palavra secreta de 10 letras vale um bônus.",
@@ -95,6 +96,7 @@ export const t = {
   playerMany: "{n} jogadores",
   joinHint: "Digite o código que a outra pessoa te mandou.",
   createHint: "Crie uma sala e mande o código.",
+  waitingForPartner: "Aguardando {name} entrar…",
   partnerJoined: "{name} entrou no jogo",
   youJoined: "Você entrou no jogo",
   latinProbe: "ãáâàéêíóôõúüçÃÁÂÀÉÊÍÓÔÕÚÜÇ",

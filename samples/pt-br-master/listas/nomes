@@ -1,0 +1,28 @@
+# Given names (primeiros nomes) — one per line, NFC-ish lowercase.
+# Only entries we are confident are names, not everyday homograph words.
+abreu
+alberto
+alexandre
+beatriz
+bernardo
+bruno
+caio
+celso
+charles
+diana
+fabiana
+gabriela
+guilherme
+isabel
+juliana
+maria
+mariana
+marta
+rafael
+raquel
+rebeca
+roberto
+rodrigo
+susana
+teresa
+vanessa

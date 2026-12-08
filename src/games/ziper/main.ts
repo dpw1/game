@@ -2,7 +2,15 @@ import "../../styles/app.css";
 import { t } from "../../i18n/pt-BR";
 import { localAdapter, type PresencePlayer, type SyncAdapter } from "./adapter";
 import { hasSupabaseConfig, randomCode } from "./config";
-import { COOP_PLAYERS, isCoopIdentity, presenceName, type CoopIdentity } from "./coop-players";
+import {
+  COOP_PLAYERS,
+  isCoopIdentity,
+  presenceName,
+  otherCoopIdentity,
+  readStoredPlayer,
+  writeStoredPlayer,
+  type CoopIdentity,
+} from "./coop-players";
 import { connectRoom } from "./supabase";
 import {
   GOAL,
@@ -34,26 +42,11 @@ type Screen = "menu" | "play";
 const app = document.querySelector("#app")!;
 document.body.classList.add("WG__theme-dark");
 
-const PLAYER_KEY = "ziper-player";
 const WIN_ZIP_MIN_LEN = 5;
-
-function readStoredPlayer(): CoopIdentity {
-  try {
-    const saved = localStorage.getItem(PLAYER_KEY);
-    if (saved && isCoopIdentity(saved)) return saved;
-  } catch {
-    /* ignore */
-  }
-  return "diego";
-}
 
 function storePlayer(id: CoopIdentity) {
   coopPlayer = id;
-  try {
-    localStorage.setItem(PLAYER_KEY, id);
-  } catch {
-    /* ignore */
-  }
+  writeStoredPlayer(id);
 }
 
 let screen: Screen = "menu";
@@ -74,6 +67,7 @@ let partnerName = "";
 let revealWords = false;
 let won = false;
 let continued = false;
+let winConfettiPlayed = false;
 let dict: { words: string[]; secrets: string[] } | null = null;
 let playDate: string | null = null;
 let calCursor = monthFrom(saoPauloDate());
@@ -263,9 +257,7 @@ function remoteHandlers() {
         const added = [...found].filter((w) => !before.has(w));
         if (roomCode && puzzle) {
           for (const w of added) {
-            if (lettersOf(w).length < WIN_ZIP_MIN_LEN) {
-              showToast(t.wordAdded.replace("{n}", String(scoreWord(w, puzzle.secret))), "success");
-            }
+            showToast(t.wordAdded.replace("{n}", String(scoreWord(w, puzzle.secret))), "success");
           }
         }
         checkWin();
@@ -279,14 +271,15 @@ function remoteHandlers() {
       partnerName = from;
       paintPartnerDraft();
     },
-    onCelebrate(player: CoopIdentity, points: number) {
-      playPlayerWin(player, { points });
+    onCelebrate(player: CoopIdentity, _points: number) {
+      playPlayerWin(player);
     },
     onPresence(players: PresencePlayer[]) {
       const prevIds = new Set(presence.map((p) => p.id));
       const hadPeers = presence.length > 0;
       presence = players;
       paintPresence();
+      if (overlay === "coop" && roomCode && coopTab === "create") paintCoopTabs();
       if (!roomCode || !hadPeers) return;
       const myId = sessionStorage.getItem("ziper-id");
       const newcomers = players.filter((p) => p.id !== myId && !prevIds.has(p.id));
@@ -347,6 +340,11 @@ function paintPartnerDraft() {
   const el = app.querySelector("[data-partner-draft]");
   if (!el || !roomCode) return;
   el.innerHTML = partnerDraftMarkup();
+}
+
+function hasCoopPartner(): boolean {
+  const myId = sessionStorage.getItem("ziper-id");
+  return presence.some((p) => p.id !== myId);
 }
 
 function otherPlayerName(): string {
@@ -465,13 +463,20 @@ async function joinCoop(codeRaw: string) {
 
 function coopCreatePane() {
   if (roomCode) {
+    const waiting = !hasCoopPartner();
+    const partnerLabel = escapeHtml(presenceName(otherCoopIdentity(coopPlayer)));
+    const waitHtml = waiting
+      ? `<div class="ziper__coop-wait ziper__loading WG__mt-4">
+          <div class="WG__spinner" aria-hidden="true"></div>
+          <p class="WG__text-muted">${t.waitingForPartner.replace("{name}", partnerLabel)}</p>
+        </div>`
+      : `<p class="WG__text-muted WG__mt-3">${t.inRoom}: <span data-presence>${presence.map((p) => escapeHtml(p.name)).join(" · ") || "—"}</span></p>`;
     return `<p class="WG__text-muted">${t.yourCode}</p>
       <p class="ziper__room-code">${escapeHtml(roomCode)}</p>
-      <p class="WG__text-muted WG__mt-3">${t.inRoom}: <span data-presence>${presence.map((p) => escapeHtml(p.name)).join(" · ") || "—"}</span></p>
       <div class="WG__cluster WG__mt-4" style="justify-content:center">
         <button type="button" class="WG__btn WG__btn--primary" data-act="copy-code">${t.copyCode}</button>
-        <button type="button" class="WG__btn WG__btn--ghost" data-act="leave-room">${t.leave}</button>
-      </div>`;
+      </div>
+      ${waitHtml}`;
   }
   return `<p class="WG__text-muted">${t.coopHint}</p>
     <div class="WG__cluster WG__mt-4" style="justify-content:center">
@@ -570,11 +575,6 @@ function bindCoopPaneActs() {
         void navigator.clipboard.writeText(roomCode);
         showToast(t.copied, "success");
       }
-      if (act === "leave-room") {
-        dropRoom();
-        coopTab = "create";
-        paintCoopTabs();
-      }
     });
   });
 }
@@ -583,8 +583,29 @@ function checkWin() {
   if (!won && scoreTotal() >= GOAL) {
     won = true;
     overlay = "win";
-    burstConfetti();
+    winConfettiPlayed = false;
   }
+}
+
+function scheduleWinConfetti() {
+  if (overlay !== "win" || continued || winConfettiPlayed) return;
+  const modal = app.querySelector<HTMLElement>("[data-win-celebration] .WG__modal.motion-modal-in");
+  if (!modal) return;
+
+  const run = () => {
+    if (winConfettiPlayed) return;
+    winConfettiPlayed = true;
+    burstConfetti();
+  };
+
+  modal.addEventListener(
+    "animationend",
+    (ev) => {
+      if (ev.target === modal) run();
+    },
+    { once: true },
+  );
+  window.setTimeout(run, 450);
 }
 
 function disabledPool(): 0 | 1 | null {
@@ -740,12 +761,10 @@ function zip() {
   adapter.notifyDraft([]);
   adapter.notifyFound(result.word, [...found]);
   persist();
-  const zippedLen = lettersOf(result.word).length;
-  if (zippedLen >= WIN_ZIP_MIN_LEN) {
-    playPlayerWin(coopPlayer, { points: result.points });
+  showToast(t.wordAdded.replace("{n}", String(result.points)), "success");
+  if (lettersOf(result.word).length >= WIN_ZIP_MIN_LEN) {
+    playPlayerWin(coopPlayer);
     if (roomCode) adapter.notifyCelebrate(coopPlayer, result.points);
-  } else {
-    showToast(t.wordAdded.replace("{n}", String(result.points)), "success");
   }
   checkWin();
   render();
@@ -983,11 +1002,16 @@ function renderPlay() {
         </div>
       </div>
       <div class="ziper__board">
-        <div class="WG__cluster" style="justify-content:center">
-          <span class="WG__score"><span class="WG__score__value">${total}</span><span class="WG__score__label">${t.score}</span></span>
-          <span class="WG__score"><span class="WG__score__value">${GOAL}</span><span class="WG__score__label">${t.goal}</span></span>
+        <div class="ziper__goal" style="--WG__value:${pct}%;--ziper-goal:${Math.min(1, total / GOAL)}">
+          <div class="ziper__goal-meta">
+            <span class="ziper__goal-score"><span class="WG__score__value">${total}</span> ${t.score}</span>
+            <span class="ziper__goal-cap">${t.goal} ${GOAL}</span>
+          </div>
+          <div class="ziper__goal-track" role="progressbar" aria-valuemin="0" aria-valuemax="${GOAL}" aria-valuenow="${total}">
+            <div class="ziper__goal-fill"></div>
+            <div class="ziper__goal-sheen" aria-hidden="true"></div>
+          </div>
         </div>
-        <div class="WG__progress WG__mt-4" style="--WG__value:${pct}%"><div class="WG__progress__bar"></div></div>
         <div class="ziper__draft">${draftMarkup(false)}</div>
         ${
           roomCode
@@ -1026,6 +1050,7 @@ function renderPlay() {
   bindCoop();
   bindCoopPaneActs();
   staggerRacks = false;
+  scheduleWinConfetti();
 }
 
 function statsModal(stats: ReturnType<typeof buildWordStats>) {
@@ -1072,7 +1097,7 @@ function statsModal(stats: ReturnType<typeof buildWordStats>) {
 function winModal(total: number) {
   persist();
   return `
-    <div class="ziper__overlay motion-overlay-in">
+    <div class="ziper__overlay motion-overlay-in" data-win-celebration>
       <div class="WG__modal motion-modal-in">
         <div class="WG__modal__header"><h4 class="WG__h4">${t.winTitle}</h4></div>
         <div class="WG__modal__body WG__text-muted">${t.winBody.replace("{n}", String(total))}</div>
@@ -1129,13 +1154,6 @@ function bindActs() {
       if (act === "copy-code" && roomCode) {
         void navigator.clipboard.writeText(roomCode);
         showToast(t.copied, "success");
-        return;
-      }
-      if (act === "leave-room") {
-        dropRoom();
-        coopTab = "create";
-        overlay = "coop";
-        render();
         return;
       }
       if (act === "reveal-words") {
@@ -1229,7 +1247,9 @@ if (import.meta.env.DEV) {
   });
 }
 
-void (function warmDaily() {
+void warmDaily();
+
+function warmDaily() {
   const { wordsUrl, secretsUrl } = dictUrls();
   void buildPuzzle(dailySeed(), wordsUrl, secretsUrl);
-})();
+}

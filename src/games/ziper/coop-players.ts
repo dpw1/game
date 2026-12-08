@@ -1,44 +1,45 @@
+import anneWin from "../../../win-images/anne-win.webp";
+import diegoWin from "../../../win-images/diego-win.jpg";
+
 export type CoopIdentity = "diego" | "anne";
 
-export const COOP_PLAYERS: { id: CoopIdentity; label: string; presence: string; winFile: string }[] = [
-  { id: "diego", label: "nenê (diego)", presence: "nenê", winFile: "diego-win.jpg" },
-  { id: "anne", label: "mozin (anne)", presence: "mozin", winFile: "anne-win.webp" },
+export const COOP_PLAYERS: { id: CoopIdentity; label: string; presence: string; winSrc: string }[] = [
+  { id: "diego", label: "nenê (diego)", presence: "nenê", winSrc: diegoWin },
+  { id: "anne", label: "mozin (anne)", presence: "mozin", winSrc: anneWin },
 ];
-
-const FALLBACK_EXT = [".gif", ".webp", ".jpg", ".jpeg", ".png"] as const;
 
 export function isCoopIdentity(value: string): value is CoopIdentity {
   return value === "diego" || value === "anne";
 }
 
 export function presenceName(id: CoopIdentity): string {
-  return COOP_PLAYERS.find((p) => p.id === id)?.presence ?? id;
+  return COOP_PLAYERS.find((p) => p.id === id)?.label ?? id;
+}
+
+export function otherCoopIdentity(id: CoopIdentity): CoopIdentity {
+  return id === "diego" ? "anne" : "diego";
 }
 
 export function winMediaUrl(id: CoopIdentity): string {
-  const file = COOP_PLAYERS.find((p) => p.id === id)?.winFile ?? `${id}-win.jpg`;
-  return new URL(`../../win-images/${file}`, window.location.href).href;
+  return COOP_PLAYERS.find((p) => p.id === id)?.winSrc ?? diegoWin;
 }
 
-/** Resolve `stem-win` with any supported image/gif extension (first match in public). */
-export async function resolveWinMediaUrl(id: CoopIdentity): Promise<string | null> {
-  const known = winMediaUrl(id);
+export const PLAYER_STORAGE_KEY = "ziper-player";
+
+export function readStoredPlayer(): CoopIdentity {
   try {
-    const head = await fetch(known, { method: "HEAD" });
-    if (head.ok) return known;
+    const saved = localStorage.getItem(PLAYER_STORAGE_KEY);
+    if (saved && isCoopIdentity(saved)) return saved;
   } catch {
-    /* try fallbacks */
+    /* ignore */
   }
-  const base = new URL("../../win-images/", window.location.href);
-  const stem = id === "diego" ? "diego-win" : "anne-win";
-  for (const ext of FALLBACK_EXT) {
-    const url = new URL(`${stem}${ext}`, base).href;
-    try {
-      const head = await fetch(url, { method: "HEAD" });
-      if (head.ok) return url;
-    } catch {
-      continue;
-    }
+  return "diego";
+}
+
+export function writeStoredPlayer(id: CoopIdentity) {
+  try {
+    localStorage.setItem(PLAYER_STORAGE_KEY, id);
+  } catch {
+    /* ignore */
   }
-  return null;
 }

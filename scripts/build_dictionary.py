@@ -83,13 +83,22 @@ def load_icf(path: Path) -> dict[str, float]:
 def load_blocked(path: Path) -> set[str]:
     if not path.is_file():
         return set()
-    return {nfc(line.strip()) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()}
+    out: set[str] = set()
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        out.add(nfc(line))
+    return out
 
 
 def main() -> int:
     lexico_path = DATA_SRC / "lexico"
     icf_path = DATA_SRC / "icf"
-    blocked_path = DATA_SRC / "listas" / "negativas"
+    blocked_paths = (
+        DATA_SRC / "listas" / "negativas",
+        DATA_SRC / "listas" / "nomes",
+    )
 
     if not lexico_path.is_file() or not icf_path.is_file():
         print(f"Missing {DATA_SRC}/lexico or icf", file=sys.stderr)
@@ -97,7 +106,9 @@ def main() -> int:
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     icf = load_icf(icf_path)
-    blocked = load_blocked(blocked_path)
+    blocked: set[str] = set()
+    for blocked_path in blocked_paths:
+        blocked |= load_blocked(blocked_path)
 
     words_set: set[str] = set()
     for line in lexico_path.read_text(encoding="utf-8").splitlines():
